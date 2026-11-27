@@ -89,7 +89,7 @@ fns.max(a=nncf_tensor)  # TypeError: wrapper requires at least 1 positional argu
 
 ### Loop over Tensor
 
-For `Tensor` available `TensorIterator` that return `Tensor`
+Iterating over a `Tensor` yields `Tensor` objects along the first dimension
 
 ```python
 tensor_a = Tensor(np.array([1, 2]))

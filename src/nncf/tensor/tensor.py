@@ -68,7 +68,11 @@ class Tensor:
         return bool(self.data)
 
     def __iter__(self) -> Iterator[Tensor]:
-        return TensorIterator(self)
+        shape = self.shape
+        if not shape:
+            msg = "iteration over a 0-d tensor"
+            raise TypeError(msg)
+        return (self[i] for i in range(shape[0]))
 
     def __getitem__(self, index: Tensor | int | tuple[Tensor | int, ...] | slice) -> Tensor:
         return Tensor(self.data[unwrap_index(index)])
@@ -278,26 +282,6 @@ def _call_function(func_name: str, *args: Any, **kwargs: Any) -> Any:
 
     fn = getattr(numeric, func_name)
     return fn(*args, **kwargs)
-
-
-class TensorIterator(Iterator[Tensor]):
-    """Iterator for Tensor class"""
-
-    def __init__(self, tensor: Tensor) -> None:
-        self._tensor = tensor
-        self._index = 0
-
-    def __next__(self) -> Tensor:
-        tensor_shape = self._tensor.shape
-        if not tensor_shape:
-            msg = "iteration over a 0-d tensor"
-            raise TypeError(msg)
-        if self._index < tensor_shape[0]:
-            result = self._tensor[self._index]
-            self._index += 1
-            return result
-
-        raise StopIteration
 
 
 def unwrap_index(obj: Any | tuple[Any, ...]) -> TTensor | tuple[TTensor, ...]:
