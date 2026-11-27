@@ -306,6 +306,14 @@ def unwrap_tensor_data(obj: Any) -> TTensor:
     return obj.data if isinstance(obj, Tensor) else obj
 
 
+_BACKEND_TO_TENSOR_BACKEND: dict[BackendType, TensorBackend] = {
+    BackendType.OPENVINO: TensorBackend.numpy,
+    BackendType.ONNX: TensorBackend.numpy,
+    BackendType.TORCH_FX: TensorBackend.torch,
+    BackendType.TORCH: TensorBackend.torch,
+}
+
+
 def get_tensor_backend(backend: BackendType) -> TensorBackend:
     """
     Returns a tensor backend based on the provided backend.
@@ -313,14 +321,8 @@ def get_tensor_backend(backend: BackendType) -> TensorBackend:
     :param backend: Backend type.
     :return: Corresponding tensor backend type.
     """
-    BACKEND_TO_TENSOR_BACKEND: dict[BackendType, TensorBackend] = {
-        BackendType.OPENVINO: TensorBackend.numpy,
-        BackendType.ONNX: TensorBackend.numpy,
-        BackendType.TORCH_FX: TensorBackend.torch,
-        BackendType.TORCH: TensorBackend.torch,
-    }
-    if backend not in BACKEND_TO_TENSOR_BACKEND:
+    if backend not in _BACKEND_TO_TENSOR_BACKEND:
         msg = f"Unsupported backend type: {backend}"
         raise nncf.ValidationError(msg)
 
-    return BACKEND_TO_TENSOR_BACKEND[backend]
+    return _BACKEND_TO_TENSOR_BACKEND[backend]
