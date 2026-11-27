@@ -14,7 +14,7 @@ import operator
 from abc import abstractmethod
 from math import log2
 from math import sqrt
-from typing import TypeVar
+from typing import Any, Callable, TypeVar
 
 import numpy as np
 import pytest
@@ -183,6 +183,66 @@ class TemplateTestNNCFTensorOperators:
         assert isinstance(res_nncf, Tensor)
         assert res.dtype == res_nncf.data.dtype
         assert all(res == res_nncf.data)
+
+    @pytest.mark.parametrize("fn", [operator.and_, operator.or_, operator.xor], ids=["and", "or", "xor"])
+    @pytest.mark.parametrize("is_tensor", [False, True])
+    def test_operators_bool_rev(self, fn: Callable[[Any, Any], Any], is_tensor: bool) -> None:
+        tensor_a = self.to_tensor([True, False])
+        value = self.to_tensor([True, True]) if is_tensor else True
+
+        res = fn(value, tensor_a)
+        res_nncf = fn(value, Tensor(tensor_a))
+
+        assert isinstance(res_nncf, Tensor)
+        assert res.dtype == res_nncf.data.dtype
+        assert all(res == res_nncf.data)
+
+    def test_operator_xor(self) -> None:
+        tensor_a = self.to_tensor([True, False])
+        tensor_b = self.to_tensor([True, True])
+
+        res_nncf = Tensor(tensor_a) ^ Tensor(tensor_b)
+
+        assert isinstance(res_nncf, Tensor)
+        assert all((tensor_a ^ tensor_b) == res_nncf.data)
+
+    def test_operator_mod_rev(self) -> None:
+        tensor_a = self.to_tensor([3, 4])
+
+        res_nncf = 10 % Tensor(tensor_a)
+
+        assert isinstance(res_nncf, Tensor)
+        assert all((10 % tensor_a) == res_nncf.data)
+
+    def test_operator_imod(self) -> None:
+        tensor_a = self.to_tensor([5.0, 8.0])
+        nncf_tensor_a = Tensor(tensor_a)
+        nncf_tensor_b = Tensor(tensor_a)
+        ref = self.to_tensor([5.0, 8.0]) % 3
+
+        nncf_tensor_a %= 3
+
+        assert isinstance(nncf_tensor_a, Tensor)
+        assert all(nncf_tensor_a.data == ref)
+        assert all(nncf_tensor_b.data == ref)
+
+    def test_operator_matmul_rev(self) -> None:
+        tensor_a = self.to_tensor([[1.0, 2.0], [3.0, 4.0]])
+        tensor_b = self.to_tensor([[5.0, 6.0], [7.0, 8.0]])
+
+        res_nncf = tensor_a @ Tensor(tensor_b)
+
+        assert isinstance(res_nncf, Tensor)
+        assert ((tensor_a @ tensor_b) == res_nncf.data).all()
+
+    def test_operator_abs(self) -> None:
+        tensor_a = self.to_tensor([-1, 2])
+
+        res_nncf = abs(Tensor(tensor_a))
+
+        assert isinstance(res_nncf, Tensor)
+        assert res_nncf.data.dtype == tensor_a.dtype
+        assert all(res_nncf.data == self.to_tensor([1, 2]))
 
     @pytest.mark.parametrize("op_name", COMPARISON_OPERATOR_MAP.keys())
     def test_comparison_tensor(self, op_name):

@@ -90,8 +90,20 @@ class Tensor:
     def __or__(self, other: Tensor | T_NUMBER) -> Tensor:
         return Tensor(self.data | unwrap_tensor_data(other))
 
+    def __ror__(self, other: Tensor | T_NUMBER) -> Tensor:
+        return Tensor(unwrap_tensor_data(other) | self.data)
+
     def __and__(self, other: Tensor | T_NUMBER) -> Tensor:
         return Tensor(self.data & unwrap_tensor_data(other))
+
+    def __rand__(self, other: Tensor | T_NUMBER) -> Tensor:
+        return Tensor(unwrap_tensor_data(other) & self.data)
+
+    def __xor__(self, other: Tensor | T_NUMBER) -> Tensor:
+        return Tensor(self.data ^ unwrap_tensor_data(other))
+
+    def __rxor__(self, other: Tensor | T_NUMBER) -> Tensor:
+        return Tensor(unwrap_tensor_data(other) ^ self.data)
 
     def __add__(self, other: Tensor | T_NUMBER) -> Tensor:
         return Tensor(self.data + unwrap_tensor_data(other))
@@ -156,11 +168,24 @@ class Tensor:
     def __mod__(self, other: Tensor | T_NUMBER) -> Tensor:
         return cast(Tensor, _call_function("_binary_op_nowarn", self, other, operator.mod))
 
+    def __rmod__(self, other: Tensor | T_NUMBER) -> Tensor:
+        return cast(Tensor, _call_function("_binary_reverse_op_nowarn", self, other, operator.mod))
+
+    def __imod__(self, other: Tensor | T_NUMBER) -> Tensor:
+        self._data %= unwrap_tensor_data(other)
+        return self
+
     def __matmul__(self, other: Tensor | T_NUMBER) -> Tensor:
         return Tensor(self.data @ unwrap_tensor_data(other))
 
+    def __rmatmul__(self, other: Tensor | T_NUMBER) -> Tensor:
+        return Tensor(unwrap_tensor_data(other) @ self.data)
+
     def __neg__(self) -> Tensor:
         return Tensor(-self.data)
+
+    def __abs__(self) -> Tensor:
+        return self.abs()
 
     def __invert__(self) -> Tensor:
         return Tensor(~self.data)
