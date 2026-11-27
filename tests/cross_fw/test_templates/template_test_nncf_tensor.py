@@ -504,6 +504,14 @@ class TemplateTestNNCFTensorOperators:
         assert isinstance(res, Tensor)
         assert res.device == nncf_tensor.device
 
+    def test_getitem_for_none_and_ellipsis(self) -> None:
+        nncf_tensor = Tensor(self.to_tensor([0, 1, 2]))
+
+        res = nncf_tensor[None, ...]
+
+        assert isinstance(res, Tensor)
+        assert res.shape == (1, 3)
+
     def test_iter_0d_tensor(self) -> None:
         with pytest.raises(TypeError, match="iteration over a 0-d tensor"):
             iter(Tensor(self.to_tensor(1)))

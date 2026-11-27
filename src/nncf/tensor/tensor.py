@@ -11,6 +11,7 @@
 from __future__ import annotations
 
 import operator
+from types import EllipsisType
 from typing import Any, Iterator, cast
 
 import nncf
@@ -23,6 +24,7 @@ from nncf.tensor.definitions import TensorDataType
 from nncf.tensor.definitions import TensorDeviceType
 
 TTensor = Any
+T_INDEX_ITEM = int | slice | EllipsisType | list[int] | None
 
 
 class Tensor:
@@ -74,10 +76,10 @@ class Tensor:
             raise TypeError(msg)
         return (self[i] for i in range(shape[0]))
 
-    def __getitem__(self, index: Tensor | int | tuple[Tensor | int, ...] | slice) -> Tensor:
+    def __getitem__(self, index: Tensor | T_INDEX_ITEM | tuple[Tensor | T_INDEX_ITEM, ...]) -> Tensor:
         return Tensor(self.data[unwrap_index(index)])
 
-    def __setitem__(self, index: Tensor | int | tuple[Tensor | int, ...] | slice, value: Any) -> None:
+    def __setitem__(self, index: Tensor | T_INDEX_ITEM | tuple[Tensor | T_INDEX_ITEM, ...], value: Any) -> None:
         self.data[unwrap_index(index)] = unwrap_tensor_data(value)
 
     def __str__(self) -> str:
@@ -179,10 +181,10 @@ class Tensor:
         self._data %= unwrap_tensor_data(other)
         return self
 
-    def __matmul__(self, other: Tensor | T_NUMBER) -> Tensor:
+    def __matmul__(self, other: Tensor) -> Tensor:
         return Tensor(self.data @ unwrap_tensor_data(other))
 
-    def __rmatmul__(self, other: Tensor | T_NUMBER) -> Tensor:
+    def __rmatmul__(self, other: Tensor) -> Tensor:
         return Tensor(unwrap_tensor_data(other) @ self.data)
 
     def __neg__(self) -> Tensor:
@@ -194,10 +196,10 @@ class Tensor:
     def __invert__(self) -> Tensor:
         return Tensor(~self.data)
 
-    def __rshift__(self, other: T_NUMBER) -> Tensor:
+    def __rshift__(self, other: Tensor | T_NUMBER) -> Tensor:
         return Tensor(self.data >> unwrap_tensor_data(other))
 
-    def __lshift__(self, other: T_NUMBER) -> Tensor:
+    def __lshift__(self, other: Tensor | T_NUMBER) -> Tensor:
         return Tensor(self.data << unwrap_tensor_data(other))
 
     # Comparison operators
@@ -228,10 +230,10 @@ class Tensor:
     def flatten(self) -> Tensor:
         return cast(Tensor, _call_function("flatten", self))
 
-    def max(self, axis: T_AXIS = None, keepdims: bool | None = False) -> Tensor:
+    def max(self, axis: T_AXIS = None, keepdims: bool = False) -> Tensor:
         return cast(Tensor, _call_function("max", self, axis, keepdims))
 
-    def min(self, axis: T_AXIS = None, keepdims: bool | None = False) -> Tensor:
+    def min(self, axis: T_AXIS = None, keepdims: bool = False) -> Tensor:
         return cast(Tensor, _call_function("min", self, axis, keepdims))
 
     def abs(self) -> Tensor:
