@@ -30,6 +30,9 @@ class Tensor:
     An interface to framework specific tensors for common NNCF algorithms.
     """
 
+    # Makes numpy defer to the reflected operators instead of unwrapping the Tensor.
+    __array_ufunc__ = None
+
     def __init__(self, data: TTensor | None):
         self._data = data.data if isinstance(data, Tensor) else data
 

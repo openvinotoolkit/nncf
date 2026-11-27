@@ -171,6 +171,19 @@ class TemplateTestNNCFTensorOperators:
         assert isinstance(res_nncf, Tensor)
         assert res_nncf.device == nncf_tensor_a.device
 
+    @pytest.mark.parametrize("op_name", BINARY_OPERATORS)
+    def test_operators_backend_tensor_rev(self, op_name: str) -> None:
+        tensor_a = self.to_tensor([1.0, 2.0])
+        tensor_b = self.to_tensor([22.0, 11.0])
+
+        fn = OPERATOR_MAP[op_name]
+        res = fn(tensor_a, tensor_b)
+        res_nncf = fn(tensor_a, Tensor(tensor_b))
+
+        assert isinstance(res_nncf, Tensor)
+        assert res.dtype == res_nncf.data.dtype
+        assert all(res == res_nncf.data)
+
     @pytest.mark.parametrize("op_name", COMPARISON_OPERATOR_MAP.keys())
     def test_comparison_tensor(self, op_name):
         tensor_a = self.to_tensor((1,))
