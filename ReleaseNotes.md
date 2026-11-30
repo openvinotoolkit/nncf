@@ -19,6 +19,8 @@
 - Fixes:
   - (ONNX) Fixed the incorrect scale shape for the `Conv` layer when grouping is disabled (https://github.com/openvinotoolkit/nncf/pull/4265).
   - (PyTorch) Fixed the TorchFX TinyLlama weight compression example for `transformers` 5.5 (https://github.com/openvinotoolkit/nncf/pull/4289).
+- Improvements:
+  - (PyTorch) Migrated the TorchFX model extraction to the `FXModelExtractionCommand` instead of PyTorch commands (https://github.com/openvinotoolkit/nncf/pull/4183).
 - New Tutorials with NNCF:
   - [Qwen-Image 2.1 image generation with OpenVINO](https://github.com/openvinotoolkit/openvino_notebooks/tree/latest/notebooks/qwen-image-2.1)
   - [Visual-language assistant with MiniCPM-V 4.7 and OpenVINO](https://github.com/openvinotoolkit/openvino_notebooks/tree/latest/notebooks/minicpm-v-4.7)
@@ -30,8 +32,6 @@
   - [Speech Understanding with SenseVoiceSmall and OpenVINO](https://github.com/openvinotoolkit/openvino_notebooks/tree/latest/notebooks/sensevoice-small)
   - [Granite 4.0-1B text generation with OpenVINO](https://github.com/openvinotoolkit/openvino_notebooks/tree/latest/notebooks/granite-4.0)
   - [Synchronized audio-video generation with LTX-2.3 and OpenVINO(TM)](https://github.com/openvinotoolkit/openvino_notebooks/tree/latest/notebooks/ltx2.3-audio-video)
-- Improvements:
-  - (PyTorch) Migrated the TorchFX model extraction to the `FXModelExtractionCommand` instead of PyTorch commands (https://github.com/openvinotoolkit/nncf/pull/4183).
 - Deprecations/Removals:
   - Removed the deprecated `nncf.common.utils.logger` module (https://github.com/openvinotoolkit/nncf/pull/4244).
   - Removed the `anomaly_stfpm_quantize_with_accuracy_control` example (https://github.com/openvinotoolkit/nncf/pull/4199).
