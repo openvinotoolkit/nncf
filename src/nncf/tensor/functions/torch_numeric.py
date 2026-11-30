@@ -88,12 +88,12 @@ def _(a: torch.Tensor) -> torch.Tensor:
 
 @numeric.max.register
 def _(a: torch.Tensor, axis: T_AXIS = None, keepdims: bool = False) -> torch.Tensor:
-    return torch.amax(a, dim=axis, keepdim=keepdims)
+    return torch.amax(a, dim=axis, keepdim=keepdims)  # type: ignore[arg-type]
 
 
 @numeric.min.register
 def _(a: torch.Tensor, axis: T_AXIS = None, keepdims: bool = False) -> torch.Tensor:
-    return torch.amin(a, dim=axis, keepdim=keepdims)
+    return torch.amin(a, dim=axis, keepdim=keepdims)  # type: ignore[arg-type]
 
 
 @numeric.abs.register
@@ -334,7 +334,7 @@ def _(a: torch.Tensor, b: torch.Tensor | float, operator_fn: Callable[..., Any])
 def _(a: torch.Tensor, a_min: torch.Tensor | float, a_max: torch.Tensor | float) -> torch.Tensor:
     if isinstance(a_min, torch.Tensor) != isinstance(a_max, torch.Tensor):
         # torch.clip does not accept a tensor bound together with a number bound
-        return torch.clip(torch.clip(a, min=a_min), max=a_max)  # type: ignore[arg-type]
+        return torch.clip(torch.clip(a, min=a_min), max=a_max)
     return torch.clip(a, a_min, a_max)  # type: ignore[arg-type]
 
 
