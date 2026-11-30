@@ -19,6 +19,17 @@
 - Fixes:
   - (ONNX) Fixed the incorrect scale shape for the `Conv` layer when grouping is disabled (https://github.com/openvinotoolkit/nncf/pull/4265).
   - (PyTorch) Fixed the TorchFX TinyLlama weight compression example for `transformers` 5.5 (https://github.com/openvinotoolkit/nncf/pull/4289).
+- New Tutorials with NNCF:
+  - [Qwen-Image 2.1 image generation with OpenVINO](https://github.com/openvinotoolkit/openvino_notebooks/tree/latest/notebooks/qwen-image-2.1)
+  - [Visual-language assistant with MiniCPM-V 4.7 and OpenVINO](https://github.com/openvinotoolkit/openvino_notebooks/tree/latest/notebooks/minicpm-v-4.7)
+  - [Document OCR with MiniCPM-OCR and OpenVINO](https://github.com/openvinotoolkit/openvino_notebooks/tree/latest/notebooks/minicpm-ocr)
+  - [Multimodal AI with LFM3 and OpenVINO](https://github.com/openvinotoolkit/openvino_notebooks/tree/latest/notebooks/lfm3)
+  - [Laya Decision Models with OpenVINO](https://github.com/openvinotoolkit/openvino_notebooks/tree/latest/notebooks/laya-decision-models)
+  - [Video understanding with V-JEPA 2.1 and OpenVINO](https://github.com/openvinotoolkit/openvino_notebooks/tree/latest/notebooks/vjepa-2.1)
+  - [SAM 3D Body with OpenVINO on Intel GPU](https://github.com/openvinotoolkit/openvino_notebooks/tree/latest/notebooks/sam-3d-body)
+  - [Speech Understanding with SenseVoiceSmall and OpenVINO](https://github.com/openvinotoolkit/openvino_notebooks/tree/latest/notebooks/sensevoice-small)
+  - [Granite 4.0-1B text generation with OpenVINO](https://github.com/openvinotoolkit/openvino_notebooks/tree/latest/notebooks/granite-4.0)
+  - [Synchronized audio-video generation with LTX-2.3 and OpenVINO(TM)](https://github.com/openvinotoolkit/openvino_notebooks/tree/latest/notebooks/ltx2.3-audio-video)
 - Improvements:
   - (PyTorch) Migrated the TorchFX model extraction to the `FXModelExtractionCommand` instead of PyTorch commands (https://github.com/openvinotoolkit/nncf/pull/4183).
 - Deprecations/Removals:
