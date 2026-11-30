@@ -160,19 +160,19 @@ tensor_a[0:2]  # Tensor(array([[1],[2]]))
             return torch.foo(a, arg1)
         ```
 
-4. Add test of method to [test template](/tests/cross_fw/test_templates/template_test_nncf_tensor.py) for Tensor class
+4. Add test cases of method to [test template](/tests/cross_fw/test_templates/template_test_nncf_tensor_vs_numpy.py) for Tensor class
 
 ### Add new backend
 
 1. Add backend specific implementation for all function from functions module in `functions/<NEW_BACKEND>_*.py` file.
 
-2. Add `test_tensor.py` in backend-specific directory for tests that inherited from class `TemplateTestNNCFTensorOperators`
+2. Add `test_tensor.py` in backend-specific directory for tests that inherited from class `TemplateTestNNCFTensorVsNumpy`
 
     ```python
-    class TestNPNNCFTensorOperators(TemplateTestNNCFTensorOperators):
+    class TestNPNNCFTensorVsNumpy(TemplateTestNNCFTensorVsNumpy):
         @staticmethod
         def to_tensor(x):
-            return np.array(x)  # Function to initialize tensor from list
+            return x  # Function to initialize tensor from numpy.ndarray
     ```
 
 3. Add new backend type to `mock_modules` list in [docs/api/source/conf.py](/docs/api/source/conf.py#L131)

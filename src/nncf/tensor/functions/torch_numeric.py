@@ -87,7 +87,7 @@ def _(a: torch.Tensor) -> torch.Tensor:
 def _(a: torch.Tensor, axis: T_AXIS = None, keepdims: bool = False) -> torch.Tensor:
     # Analog of numpy.max is torch.amax
     if axis is None:
-        return torch.amax(a)
+        axis = tuple(range(a.ndim))
     return torch.amax(a, dim=axis, keepdim=keepdims)
 
 
@@ -95,7 +95,7 @@ def _(a: torch.Tensor, axis: T_AXIS = None, keepdims: bool = False) -> torch.Ten
 def _(a: torch.Tensor, axis: T_AXIS = None, keepdims: bool = False) -> torch.Tensor:
     # Analog of numpy.min is torch.amin
     if axis is None:
-        return torch.amin(a)
+        axis = tuple(range(a.ndim))
     return torch.amin(a, dim=axis, keepdim=keepdims)
 
 
@@ -333,6 +333,9 @@ def _(a: torch.Tensor, b: torch.Tensor | float, operator_fn: Callable[..., Any])
 
 @numeric.clip.register
 def _(a: torch.Tensor, a_min: torch.Tensor | float, a_max: torch.Tensor | float) -> torch.Tensor:
+    if isinstance(a_min, torch.Tensor) != isinstance(a_max, torch.Tensor):
+        # torch.clip does not accept a tensor bound together with a number bound
+        return torch.clip(torch.clip(a, min=a_min), max=a_max)  # type: ignore[arg-type]
     return torch.clip(a, a_min, a_max)  # type: ignore[arg-type]
 
 
@@ -390,7 +393,7 @@ def _(a: torch.Tensor, axis: int) -> torch.Tensor:
 @numeric.transpose.register
 def _(a: torch.Tensor, axes: T_SHAPE_ARRAY | None = None) -> torch.Tensor:
     if axes is None:
-        return a.t()
+        axes = tuple(reversed(range(a.ndim)))
     return torch.permute(a, axes)
 
 

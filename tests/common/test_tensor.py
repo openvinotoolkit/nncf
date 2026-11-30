@@ -10,31 +10,23 @@
 # limitations under the License.
 
 import numpy as np
+import pytest
 
-from nncf.tensor import TensorDataType
+import nncf
+from nncf.common.utils.backend import BackendType
+from nncf.tensor import Tensor
 from nncf.tensor.definitions import TensorBackend
 from nncf.tensor.definitions import TensorDeviceType
-from tests.cross_fw.test_templates.template_test_nncf_tensor import TemplateTestNNCFTensorOperators
+from nncf.tensor.tensor import get_tensor_backend
+from nncf.tensor.tensor import unwrap_index
+from nncf.tensor.tensor import unwrap_tensor_data
+from tests.cross_fw.test_templates.template_test_nncf_tensor_vs_numpy import TemplateTestNNCFTensorVsNumpy
 
 
-class TestNPNNCFTensorOperators(TemplateTestNNCFTensorOperators):
+class TestNPNNCFTensorVsNumpy(TemplateTestNNCFTensorVsNumpy):
     @staticmethod
-    def to_tensor(x):
-        return np.array(x)
-
-    @staticmethod
-    def to_cpu(x):
+    def to_tensor(x: np.ndarray) -> np.ndarray:
         return x
-
-    @staticmethod
-    def cast_to(x: np.ndarray, dtype: TensorDataType) -> np.ndarray:
-        if dtype is TensorDataType.float32:
-            return x.astype(np.float32)
-        if dtype is TensorDataType.float16:
-            return x.astype(np.float16)
-        if dtype is TensorDataType.int32:
-            return x.astype(np.int32)
-        raise NotImplementedError
 
     @staticmethod
     def backend() -> TensorBackend:
@@ -43,3 +35,48 @@ class TestNPNNCFTensorOperators(TemplateTestNNCFTensorOperators):
     @staticmethod
     def device() -> TensorDeviceType:
         return TensorDeviceType.CPU
+
+
+def test_unwrap_tensor_data() -> None:
+    data = np.array([1, 2])
+    assert unwrap_tensor_data(Tensor(data)) is data
+    assert unwrap_tensor_data(data) is data
+    assert unwrap_tensor_data(1) == 1
+    assert unwrap_tensor_data(None) is None
+
+
+def test_unwrap_index() -> None:
+    data = np.array([1, 2])
+    index_slice = slice(0, 1)
+
+    assert unwrap_index(Tensor(data)) is data
+    assert unwrap_index(1) == 1
+    assert unwrap_index(index_slice) is index_slice
+
+    res = unwrap_index((Tensor(data), 1, index_slice, None, ...))
+    assert isinstance(res, tuple)
+    assert res[0] is data
+    assert res[1:] == (1, index_slice, None, ...)
+
+
+@pytest.mark.parametrize(
+    "backend, ref",
+    (
+        (BackendType.OPENVINO, TensorBackend.numpy),
+        (BackendType.ONNX, TensorBackend.numpy),
+        (BackendType.TORCH, TensorBackend.torch),
+        (BackendType.TORCH_FX, TensorBackend.torch),
+    ),
+)
+def test_get_tensor_backend(backend: BackendType, ref: TensorBackend) -> None:
+    assert get_tensor_backend(backend) == ref
+
+
+def test_get_tensor_backend_covers_all_backends() -> None:
+    for backend in BackendType:
+        assert isinstance(get_tensor_backend(backend), TensorBackend)
+
+
+def test_get_tensor_backend_unsupported() -> None:
+    with pytest.raises(nncf.ValidationError, match="Unsupported backend type"):
+        get_tensor_backend("unsupported")
