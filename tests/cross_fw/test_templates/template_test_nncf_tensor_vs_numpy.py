@@ -158,7 +158,7 @@ def _assert_matches(res: Any, ref: Any, case: Case, device: TensorDeviceType) ->
         res_data, ref_data = _to_numpy(res), _to_numpy(ref)
         assert res_data.shape == ref_data.shape
         if case.check_dtype:
-            assert res_data.dtype == ref_data.dtype
+            assert res_data.dtype == ref_data.dtype, f"Expected dtype {ref_data.dtype}, but got {res_data.dtype}"
         if ref_data.dtype.kind == "f":
             np.testing.assert_allclose(res_data, ref_data, rtol=case.rtol, atol=case.atol, equal_nan=True)
         else:
@@ -577,6 +577,8 @@ def _numeric_cases() -> Iterator[Case]:
             yield Case("numeric.percentile", numeric.percentile, (F32_3D, q), kwargs)
     yield Case("numeric.mean", numeric.mean, (F32_3D,))
     yield Case("numeric.median", numeric.median, (F32_3D,))
+    for data, axis in itertools.product((I64_2D, F64_2X3, F16_3D[0]), (None, 0, 1)):
+        yield Case("numeric.median", numeric.median, (data,), {"axis": axis})
     yield Case("numeric.sum", numeric.sum, (F32_3D,))
     yield Case("numeric.sum", numeric.sum, (I64_2D,), {"axis": 0})
     yield Case("numeric.var", numeric.var, (F32_3D,))

@@ -64,6 +64,9 @@ def _(a: torch.Tensor) -> TensorBackend:
 
 @numeric.bincount.register
 def _(a: torch.Tensor, *, weights: torch.Tensor | None, minlength: int = 0) -> torch.Tensor:
+    if weights is not None:
+        # numpy.bincount returns float64 for any weights
+        weights = weights.to(torch.float64)
     return torch.bincount(input=a, weights=weights, minlength=minlength)
 
 
@@ -163,9 +166,10 @@ def _(
     *,
     range: tuple[float, float] | None = None,
 ) -> torch.Tensor:
+    # numpy.histogram returns int64 counts, torch.histc returns the dtype of the input
     if range is None:
-        return torch.histc(input=a, bins=bins)
-    return torch.histc(input=a, bins=bins, min=range[0], max=range[1])
+        return torch.histc(input=a, bins=bins).to(torch.int64)
+    return torch.histc(input=a, bins=bins, min=range[0], max=range[1]).to(torch.int64)
 
 
 @numeric.isempty.register
@@ -261,10 +265,11 @@ def median(
 ) -> torch.Tensor:
     # See https://github.com/pytorch/pytorch/issues/61582
     if not isinstance(axis, int):
-        device = a.device
         result = torch.tensor(np.median(a.detach().cpu().numpy(), axis=axis, keepdims=keepdims))
-        return result.type(a.dtype).to(device)
-    return quantile(a, q=0.5, axis=axis, keepdims=keepdims)
+        return result.to(a.device)
+    result = quantile(a, q=0.5, axis=axis, keepdims=keepdims)
+    # As numpy.median: floating input keeps its dtype, other inputs give float64
+    return result.type(a.dtype) if a.dtype.is_floating_point else result
 
 
 @numeric.floor.register
@@ -415,7 +420,8 @@ def _(x1: torch.Tensor, x2: torch.Tensor) -> torch.Tensor:
 def _(x: torch.Tensor, mask: torch.Tensor | None, axis: T_AXIS, keepdims: bool = False) -> torch.Tensor:
     if mask is None:
         return torch.mean(x, dim=axis, keepdim=keepdims)
-    masked_x = x.masked_fill(mask, torch.nan)
+    # numpy.ma.mean returns float64
+    masked_x = x.to(torch.float64).masked_fill(mask, torch.nan)
     ret = torch.nanmean(masked_x, dim=axis, keepdim=keepdims)
     return torch.nan_to_num(ret)
 
