@@ -51,8 +51,10 @@ from nncf.torch.graph.operator_metatypes import CONVOLUTION_METATYPES
 from nncf.torch.graph.operator_metatypes import EMBEDDING_METATYPES
 from nncf.torch.graph.operator_metatypes import MATMUL_METATYPES
 from nncf.torch.graph.operator_metatypes import PTDropoutMetatype
+from nncf.torch.graph.operator_metatypes import PTGroupedMatMulMetatype
 from nncf.torch.graph.operator_metatypes import PTMulMetatype
 from nncf.torch.graph.operator_metatypes import PTNoopMetatype
+from nncf.torch.graph.operator_metatypes import PTTransposeMetatype
 from nncf.torch.graph.pattern_operations import ATOMIC_ACTIVATIONS_OPERATIONS
 from nncf.torch.graph.transformations.commands import PTSharedFnInsertionCommand
 from nncf.torch.graph.transformations.commands import PTTransformationCommand
@@ -134,6 +136,10 @@ class PTWeightCompressionAlgoBackend(WeightCompressionAlgoBackend):
 
         ndims = len(weight_node.layer_attributes.shape)
         reduction_axes = get_weight_compression_reduction_axes(node_with_weight_metatype, weight_port_id, ndims)
+        weight_input_metatype = graph.get_input_edge_by_port_id(node_with_weight, weight_port_id).from_node.metatype
+        if node_with_weight_metatype == PTGroupedMatMulMetatype and weight_input_metatype != PTTransposeMetatype:
+            # A weight that is not transposed is consumed with the [num_groups, C_IN, C_OUT] layout.
+            reduction_axes = [ndims - 2]
         return tuple(reduction_axes)
 
     @staticmethod
@@ -209,7 +215,7 @@ class PTWeightCompressionAlgoBackend(WeightCompressionAlgoBackend):
     def insert_adapters(
         self, wc_params: WeightCompressionParameters, lora_A: Tensor, lora_B: Tensor, int8_lora: bool
     ) -> None:
-        raise NotImplementedError()
+        raise NotImplementedError
 
     @staticmethod
     def init_lora_adapters(svd_residual: torch.Tensor, rank: int | None = None) -> tuple[torch.Tensor, torch.Tensor]:
@@ -220,14 +226,14 @@ class PTWeightCompressionAlgoBackend(WeightCompressionAlgoBackend):
         :param rank: The rank for the decomposition. If None, the full rank is used.
         :return: A tuple containing the U and V matrices from the SVD.
         """
-        # O stands for output dimension, H - input dimension or hidden size, R - rank.
+        # O stands for output dimension, H - input dimension or hidden size, R - rank, B - batch dimension.
         U_full, S_full, V_full = torch.linalg.svd(svd_residual, full_matrices=False)
-        U = U_full[:, :rank]  # [H, R]
+        U = U_full[..., :rank]  # [H, R] or [B, H, R]
         S_sqrt = torch.sqrt(S_full)
-        S = torch.diag(S_sqrt[:rank])  # [R, R]
-        V = V_full[:rank, :]  # [R, O]
-        V = S @ V  # [R, O]
-        U = U @ S  # [H, R]
+        S = torch.diag_embed(S_sqrt[..., :rank])  # [R, R] or [B, R, R]
+        V = V_full[..., :rank, :]  # [R, O] or [B, R, O]
+        V = S @ V  # [R, O] or [B, R, O]
+        U = U @ S  # [H, R] or [B, H, R]
         return U, V
 
     @staticmethod
@@ -263,6 +269,8 @@ class PTWeightCompressionAlgoBackend(WeightCompressionAlgoBackend):
         compression_config = wc_params.compression_config
         # default mapping for 4bit weight compression and FQ_LORA format, no need to add lora adapters for 8bit weight
         mode_vs_schema_map = {
+            CompressWeightsMode.INT2_SYM: QuantizationScheme.SYMMETRIC_LORA,
+            CompressWeightsMode.INT3_SYM: QuantizationScheme.SYMMETRIC_LORA,
             CompressWeightsMode.INT4_ASYM: QuantizationScheme.ASYMMETRIC_LORA,
             CompressWeightsMode.INT4_SYM: QuantizationScheme.SYMMETRIC_LORA,
             CompressWeightsMode.INT8_ASYM: QuantizationScheme.ASYMMETRIC,
@@ -319,7 +327,14 @@ class PTWeightCompressionAlgoBackend(WeightCompressionAlgoBackend):
             quantizer = quantizer_cls(quantizer_spec, lora_spec)
             lora_dtype = quantizer.lora_A.dtype
             svd_residual = torch.rand(weight_shape).to(device) * scale / 100  # value on [0,1] * (1/100 of quant size)
-            svd_residual = svd_residual.reshape(orig_weight_shape)
+            stable_add = 1e-4 * torch.eye(
+                *orig_weight_shape[-2:],
+                device=device,
+                dtype=svd_residual.dtype,
+            )
+            # avoid ill-conditioned matrices by adding a small identity matrix to the residual
+            svd_residual = svd_residual.reshape(orig_weight_shape) + stable_add
+
             B, A = PTWeightCompressionAlgoBackend.init_lora_adapters(svd_residual, rank=lora_adapter_rank)
             quantizer.lora_A = torch.nn.Parameter(A.type(dtype=lora_dtype))
             quantizer.lora_B = torch.nn.Parameter(B.type(dtype=lora_dtype))
@@ -438,7 +453,11 @@ class PTWeightCompressionAlgoBackend(WeightCompressionAlgoBackend):
         model = model.model
 
         transformation_layout = TransformationLayout()
-        is_all_8bit = all(wc_params.compression_config.num_bits == 8 for wc_params in weight_compression_parameters)
+
+        is_all_8bit = all(
+            wc_params.compression_config.num_bits == 8
+            for wc_params in getattr(weight_compression_parameters, "sequence", weight_compression_parameters)
+        )
         for wc_params in weight_compression_parameters:
             compression_config = wc_params.compression_config
             if compression_config.mode in [

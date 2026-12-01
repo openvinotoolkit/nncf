@@ -9,20 +9,10 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-from enum import Enum
+from enum import StrEnum
 from enum import auto
-from typing import Any
 
 from nncf.common.utils.api_marker import api
-
-
-class StrEnum(str, Enum):
-    def __str__(self) -> str:
-        return str(self.value)
-
-    @staticmethod
-    def _generate_next_value_(name: str, start: int, count: int, last_values: list[Any]) -> Any:
-        return name.lower()
 
 
 @api(canonical_alias="nncf.TargetDevice")
@@ -160,11 +150,14 @@ class StripFormat(StrEnum):
         in low-bit precision using fake quantize parameters. This is the default format for deploying models
         with compressed weights.
     :param IN_PLACE: Directly applies NNCF operations to the weights, replacing the original weights.
+    :param RP: Registers parametrization for the compressed weights, allowing to handle decompression graph
+        without hooks then changing the model infernce graph in optimum-intel.
     """
 
     NATIVE = "native"
     DQ = "dequantize"
     IN_PLACE = "in_place"
+    RP = "register_parametrization"
 
 
 @api(canonical_alias="nncf.BackupMode")
