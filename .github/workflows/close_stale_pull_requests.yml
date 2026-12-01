@@ -25,5 +25,5 @@ jobs:
             This pull request has had no activity for 14 days and is marked as stale.
             It will be closed in 7 days if no further activity occurs.
           close-pr-message: >
-            This pull request was closed because it has been stale for 7 days with no activity.
+            This pull request was automatically closed due to 21 days of inactivity.
             Feel free to reopen it if the work is still relevant.
