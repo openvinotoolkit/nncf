@@ -191,7 +191,8 @@ class ScaleEstimation:
         :param initial_steps: The number of steps for initial scale rectification using activation statistics.
             Defaults to 5.
         :param scale_steps: The number of steps for refining the scale using a grid search. Defaults to 10
-            for any case besides MXFP compression. For MXFP compression, the number of steps is hardcoded to 2.
+            for any case besides MXFP compression. For MXFP compression, the number of steps is hardcoded to 2
+            if scale_steps==0 is not passed.
         :param weight_penalty: Penalty coefficient applied to the difference between floating-point
             and quantized weights. A value of -1 disables the penalty. Defaults to -1.0.
         :return: A tensor containing the calculated quantization scales and zero points if applicable.
@@ -269,8 +270,9 @@ class ScaleEstimation:
         # Baseline values ensure correct behavior when initial_steps=0 and/or scale_steps=0.
         best_diffs = min_max_scale_diffs
         result_scale = scale
-        prev_result_scale = result_scale
 
+        is_mxfp = config.mode in (CompressWeightsMode.MXFP8_E4M3, CompressWeightsMode.MXFP4)
+        min_scale = 2.0**-127 if is_mxfp else eps
         scale_sign = scale / fns.abs(scale)
         zero_scale = 0.001
         zero_mask = zero_scale * zero_mask.astype(weight.dtype)
@@ -279,14 +281,14 @@ class ScaleEstimation:
         for i in range(initial_steps):
             near_to_ideal_scale = estimate_scales(weight, target, zero_mask, importance)
             near_to_ideal_scale = near_to_ideal_scale * scale_sign
+            near_to_ideal_scale = fns.where(fns.abs(near_to_ideal_scale) < min_scale, result_scale, near_to_ideal_scale)
 
+            scale_to_apply = near_to_ideal_scale
             if not config.is_integer:
-                scale_to_apply = near_to_ideal_scale
-
-                if config.mode == CompressWeightsMode.MXFP8_E4M3 or config.mode == CompressWeightsMode.MXFP4:
-                    # For MXFP formats, we need to convert the near_to_ideal_scale to E8M0
-                    # representation before applying it to quantization.
-                    scale_to_apply = convert_to_mxfp_scale(near_to_ideal_scale)
+                if is_mxfp:
+                    # For MXFP formats, convert the estimated scale to the nearest E8M0 power of two
+                    # before applying it to quantization.
+                    scale_to_apply = convert_to_mxfp_scale(near_to_ideal_scale, round_up=False)
                     if fns.allclose(scale_to_apply, result_scale):
                         break
 
@@ -299,7 +301,7 @@ class ScaleEstimation:
                 q_weights_ = integer_quantize_dequantize_weight(
                     weight,
                     config,
-                    precomputed_scale=near_to_ideal_scale,
+                    precomputed_scale=scale_to_apply,
                     precomputed_zero_point=zp,
                 )
 
@@ -310,25 +312,17 @@ class ScaleEstimation:
             if weight_penalty > 0.0:
                 ideal_scale_diffs += weight_penalty * fns.mean((q_weights_ - weight) ** 2, axis=-1)
 
-            mask = (ideal_scale_diffs > best_diffs).astype(best_diffs.dtype)
-
-            best_diffs = mask * best_diffs + (1.0 - mask) * ideal_scale_diffs
-
-            mask = fns.unsqueeze(mask, axis=-1)
+            is_better = ideal_scale_diffs < best_diffs
+            best_diffs = fns.where(is_better, ideal_scale_diffs, best_diffs)
 
             prev_result_scale = result_scale
-            result_scale = mask * result_scale + (1.0 - mask) * near_to_ideal_scale
+            result_scale = fns.where(fns.unsqueeze(is_better, axis=-1), scale_to_apply, result_scale)
             if fns.allclose(prev_result_scale, result_scale):
                 break
 
             if i < initial_steps - 1:
                 if not config.is_integer:
-                    scale_to_apply = result_scale
-
-                    if config.mode == CompressWeightsMode.MXFP8_E4M3 or config.mode == CompressWeightsMode.MXFP4:
-                        scale_to_apply = convert_to_mxfp_scale(result_scale)
-
-                    compressed_weight = do_float_quantization(weight, config, precomputed_scale=scale_to_apply)
+                    compressed_weight = do_float_quantization(weight, config, precomputed_scale=result_scale)
                 else:
                     compressed_weight = do_integer_quantization(
                         weight,
@@ -342,29 +336,23 @@ class ScaleEstimation:
 
         # iterative rectification of scale based on grid search
         factor_step = 0.05
-        if config.mode == CompressWeightsMode.MXFP8_E4M3 or config.mode == CompressWeightsMode.MXFP4:
+        if is_mxfp and scale_steps > 0:
             # As scale for MXFP format is a power of two, it is useful to only try the original scale
             # and then its half.
             scale_steps = 2
             factor_step = 0.5
         for scale_step in range(scale_steps):
-            # Question: First step repeats the original calculated scale at line 237?
-            #           Should we skip the first step?
             factor = 1.0 - factor_step * scale_step
             scaled_scale = factor * scale
+            scale_to_apply = convert_to_mxfp_scale(scaled_scale) if is_mxfp else scaled_scale
 
             if not config.is_integer:
-                scale_to_apply = scaled_scale
-
-                if config.mode == CompressWeightsMode.MXFP8_E4M3 or config.mode == CompressWeightsMode.MXFP4:
-                    scale_to_apply = convert_to_mxfp_scale(scaled_scale)
-
-                compressed_weight = do_float_quantization(weight, config, precomputed_scale=scaled_scale)
+                compressed_weight = do_float_quantization(weight, config, precomputed_scale=scale_to_apply)
             else:
                 compressed_weight = do_integer_quantization(
                     weight,
                     config,
-                    precomputed_scale=scaled_scale,
+                    precomputed_scale=scale_to_apply,
                     precomputed_zero_point=zp,
                 )
             compressed_weight = compressed_weight.get_unscaled_tensor()
@@ -373,19 +361,19 @@ class ScaleEstimation:
             zero_mask = zero_scale * zero_mask.astype(weight.dtype)
             near_to_ideal_scale = estimate_scales(weight, target, zero_mask, importance)
             near_to_ideal_scale = near_to_ideal_scale * scale_sign
+            near_to_ideal_scale = fns.where(fns.abs(near_to_ideal_scale) < min_scale, result_scale, near_to_ideal_scale)
+
+            scale_to_apply = (
+                convert_to_mxfp_scale(near_to_ideal_scale, round_up=False) if is_mxfp else near_to_ideal_scale
+            )
 
             if not config.is_integer:
-                scale_to_apply = near_to_ideal_scale
-
-                if config.mode == CompressWeightsMode.MXFP8_E4M3 or config.mode == CompressWeightsMode.MXFP4:
-                    scale_to_apply = convert_to_mxfp_scale(near_to_ideal_scale)
-
                 q_weights_ = float_quantize_dequantize_weight(weight, config, precomputed_scale=scale_to_apply)
             else:
                 q_weights_ = integer_quantize_dequantize_weight(
                     weight,
                     config,
-                    precomputed_scale=near_to_ideal_scale,
+                    precomputed_scale=scale_to_apply,
                     precomputed_zero_point=zp,
                 )
 
@@ -395,16 +383,9 @@ class ScaleEstimation:
             if weight_penalty > 0.0:
                 ideal_scale_diffs += weight_penalty * fns.mean((q_weights_ - weight) ** 2, axis=-1)
 
-            mask = (ideal_scale_diffs > best_diffs).astype(best_diffs.dtype)
-
-            best_diffs = mask * best_diffs + (1.0 - mask) * ideal_scale_diffs
-
-            mask = fns.unsqueeze(mask, axis=-1)
-
-            result_scale = mask * result_scale + (1.0 - mask) * near_to_ideal_scale
-
-            if config.mode == CompressWeightsMode.MXFP8_E4M3 or config.mode == CompressWeightsMode.MXFP4:
-                result_scale = convert_to_mxfp_scale(result_scale)
+            is_better = ideal_scale_diffs < best_diffs
+            best_diffs = fns.where(is_better, ideal_scale_diffs, best_diffs)
+            result_scale = fns.where(fns.unsqueeze(is_better, axis=-1), scale_to_apply, result_scale)
 
         if config.group_size == -1:
             result_scale = fns.squeeze(result_scale, axis=-2)

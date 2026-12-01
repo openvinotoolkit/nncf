@@ -81,20 +81,21 @@ def reshape_weight_for_grouped_quantization(
     return reshaped_weight, reduction_axes
 
 
-def convert_to_mxfp_scale(scale: Tensor) -> Tensor:
+def convert_to_mxfp_scale(scale: Tensor, round_up: bool = True) -> Tensor:
     """
-
     Converts floating-point scale into the scale of MX-compliant formats: MXFP8_E4M3, MXFP4.
     MXFP types are using E8M0 type scale.
     It can only contain values [2**(-127), 2**(-126), ..., 2**(126), 2**(127)].
-    Here, we quantize each element of the scale to the smallest possible value greater than or equal to
-    the element value to make it possible to convert the float scale value to a FP format without rounding.
 
     :param scale: Scale tensor to be converted to E8M0 format.
+    :param round_up: If True, quantizes each element to the smallest E8M0 power of two greater than or equal
+        to the element (`ceil` in log2 domain) so normalized values stay within range. If False, rounds to the
+        nearest power of two (`round` in log2 domain), which is suited for rectifying estimated scales.
     :return: Scale tensor in E8M0 format.
     """
+    scale = fns.clip(fns.abs(scale), 2.0**-127, None)
     scale = fns.log2(scale)
-    scale = fns.ceil(scale)
+    scale = fns.ceil(scale) if round_up else fns.round(scale)
     scale = fns.clip(scale, -127, 127)
     scale = 2**scale
     return scale
@@ -251,6 +252,10 @@ def _do_float_quantization_single_scale(
             scale,
             codebook=config.codebook_values,
         )
+
+    if config.compression_dtype == TensorDataType.f8e4m3:
+        max_val = FP_MAX_VALUES[TensorDataType.f8e4m3]
+        norm_weight = fns.clip(norm_weight, -max_val, max_val)
 
     if original_weight_backend == TensorBackend.ov:
         # Can convert through OpenVINO and return OpenVINO-native low-precision tensor
@@ -583,6 +588,8 @@ def _calculate_float_quantized_weight(norm_weight: Tensor, compression_dtype: Te
     assert compression_dtype in [TensorDataType.f8e4m3, TensorDataType.f4e2m1, TensorDataType.nf4]
 
     if compression_dtype == TensorDataType.f8e4m3:
+        max_val = FP_MAX_VALUES[TensorDataType.f8e4m3]
+        norm_weight = fns.clip(norm_weight, -max_val, max_val)
         return fp32_to_fp8e4m3(norm_weight)
 
     is_nf4 = compression_dtype == TensorDataType.nf4

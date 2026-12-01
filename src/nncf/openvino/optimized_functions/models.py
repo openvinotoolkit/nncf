@@ -656,12 +656,21 @@ def _build_float_quantization_model(
             scale = divide_op(scale, opset.constant(FP_MAX_VALUES[config.compression_dtype], ov.Type.f32))
 
         if config.mode in [CompressWeightsMode.MXFP4, CompressWeightsMode.MXFP8_E4M3]:
-            scale = opset.log(scale) / opset.log(opset.constant(2.0, ov.Type.f32))
-            scale = opset.ceil(scale)
-            scale = opset.clamp(scale, -127.0, 127.0)
-            scale = opset.power(opset.constant(2.0, ov.Type.f32), scale)
+            two = opset.constant(2.0, ov.Type.f32)
+            one = opset.constant(1.0, ov.Type.f32)
+            log2_scale = opset.ceil(opset.log(scale) / opset.log(two))
+            log2_scale = opset.select(
+                opset.greater_equal(opset.power(two, log2_scale - one), scale),
+                log2_scale - one,
+                log2_scale,
+            )
+            log2_scale = opset.clamp(log2_scale, -127.0, 127.0)
+            scale = opset.power(two, log2_scale)
 
     compressed_weight = divide_op(weight, scale)
+    if config.compression_dtype == TensorDataType.f8e4m3:
+        max_val = FP_MAX_VALUES[TensorDataType.f8e4m3]
+        compressed_weight = opset.clamp(compressed_weight, -max_val, max_val)
     compressed_weight = convert_op(compressed_weight, DTYPE_MAP_OV[config.compression_dtype])
     compressed_weight = convert_op(compressed_weight, DTYPE_MAP_OV[compressed_weight_dtype])
 
