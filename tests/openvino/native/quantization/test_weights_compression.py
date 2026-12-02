@@ -1932,6 +1932,43 @@ def test_lora_with_mixed_precision():
             assert op.get_shape() == [sz, 1]
 
 
+@pytest.mark.parametrize("zero_all", [False, True], ids=["partial_zero_group", "all_zero_activations"])
+@pytest.mark.parametrize("num_iterations", [0, 2])
+def test_lora_correction_zero_activation_group(zero_all: bool, num_iterations: int) -> None:
+    rng = np.random.default_rng(42)
+    weight = rng.normal(0, 1.0, size=(32, 64)).astype(np.float32)
+    inp = ov.opset13.parameter([1, 4, 64], ov.Type.f32, name="input")
+    mm = ov.opset13.matmul(inp, ov.opset13.constant(weight, name="weight"), False, True)
+    model = ov.Model([mm], [inp])
+
+    calib = []
+    for _ in range(4):
+        if zero_all:
+            sample = np.zeros((1, 4, 64), dtype=np.float32)
+        else:
+            sample = rng.normal(0, 1.0, size=(1, 4, 64)).astype(np.float32)
+            sample[:, :, 32:] = 0.0
+        calib.append(sample)
+
+    compressed_model = compress_weights(
+        model,
+        mode=CompressWeightsMode.INT4_SYM,
+        group_size=32,
+        ratio=1.0,
+        all_layers=True,
+        dataset=Dataset(calib),
+        lora_correction=True,
+        advanced_parameters=CompressionParams(
+            lora_correction_params=LoraParams(adapter_rank=4, num_iterations=num_iterations)
+        ),
+    )
+
+    compiled = ov.Core().compile_model(compressed_model, "CPU")
+    out = compiled([calib[0]])[0]
+    assert out.shape == (1, 4, 32)
+    assert np.all(np.isfinite(out))
+
+
 @pytest.mark.parametrize("backup_mode", [BackupMode.NONE, BackupMode.INT8_ASYM, BackupMode.INT8_SYM])
 def test_data_free_compression_with_backup_mode(backup_mode):
     model = AWQMatmulModel().ov_model
