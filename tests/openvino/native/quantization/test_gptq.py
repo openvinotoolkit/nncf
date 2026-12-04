@@ -261,8 +261,11 @@ class GPTQReference:
         H = torch.linalg.cholesky(H, upper=True)
         Hinv = H
 
-        for i1 in range(0, self.columns, blocksize):
-            i2 = min(i1 + blocksize, self.columns)
+        effective_group_size = group_size if group_size != -1 else self.columns
+        i1 = 0
+        while i1 < self.columns:
+            next_group_end = ((i1 // effective_group_size) + 1) * effective_group_size
+            i2 = min(i1 + blocksize, next_group_end, self.columns)
             count = i2 - i1
 
             W1 = W[:, i1:i2].clone()
@@ -302,6 +305,7 @@ class GPTQReference:
             Losses[:, i1:i2] = Losses1 / 2
 
             W[:, i2:] -= Err1.matmul(Hinv[i1:i2, i2:])
+            i1 = i2
 
         group_size = group_size if group_size != -1 else self.columns
         if static_groups and actorder:
@@ -450,3 +454,65 @@ def test_calculate_scale_linear(is_3d_weights: bool):
     )
 
     assert np.all(np.isclose(ref_weights, ov_weight.data))
+
+
+@pytest.mark.parametrize(
+    ("mode", "hidden_dims", "group_size", "block_size", "scale_estimation"),
+    [
+        (CompressWeightsMode.INT4_SYM, 128, 64, 128, False),
+        (CompressWeightsMode.INT4_ASYM, 128, 64, 128, False),
+        (CompressWeightsMode.INT4_SYM, 128, 32, 128, False),
+        (CompressWeightsMode.NF4, 128, 32, 128, False),
+        (CompressWeightsMode.INT4_SYM, 192, 96, 128, False),
+        (CompressWeightsMode.INT4_SYM, 256, 128, 96, False),
+        (CompressWeightsMode.INT4_SYM, 128, 64, 128, True),
+    ],
+)
+def test_gptq_block_size_invariance(
+    mode: CompressWeightsMode,
+    hidden_dims: int,
+    group_size: int,
+    block_size: int,
+    scale_estimation: bool,
+) -> None:
+    rng = np.random.default_rng(42)
+    weights = rng.normal(0, 1.0, size=(32, hidden_dims)).astype(np.float32)
+    weights[:, :group_size] *= 5.0
+    weights[:, group_size:] *= 0.2
+
+    inputs = []
+    for _ in range(8):
+        base = rng.normal(0, 1.0, size=(8, group_size)).astype(np.float32)
+        chunks = [base]
+        for _ in range(hidden_dims // group_size - 1):
+            chunks.append(base + rng.normal(0, 0.05, size=(8, group_size)).astype(np.float32))
+        inputs.append(np.concatenate(chunks, axis=-1))
+
+    def _run_gptq(cur_block_size: int) -> tuple[np.ndarray, np.ndarray, np.ndarray | None]:
+        ov_model = _create_ov_model(weights.copy(), inputs[0].shape)
+        graph = build_graph(ov_model)
+        node_with_weight = graph.get_all_nodes()[1]
+        wc_param = WeightCompressionParameters(
+            weight_name="self.weight",
+            node_with_weight=node_with_weight,
+            weight_port_id=1,
+            weight_dtype=TensorDataType.float32,
+            weight_shape=weights.shape,
+            reduction_axes=(1,),
+            compression_config=WeightCompressionConfig(mode=mode, group_size=group_size),
+        )
+        gptq = GPTQ(block_size=cur_block_size, subset_size=len(inputs), scale_estimation=scale_estimation)
+        _, res = gptq.apply(ov_model, graph, _make_nncf_dataset(ov_model, inputs), [wc_param])
+        out_weight = gptq._backend_entity.get_weight(node_with_weight, 1, ov_model, graph).data
+        compressed = res["self.weight"]
+        zp = None if compressed.zero_point is None else compressed.zero_point.data
+        return out_weight, compressed.scale.data, zp
+
+    w_block, scale_block, zp_block = _run_gptq(block_size)
+    w_ref, scale_ref, zp_ref = _run_gptq(group_size)
+
+    np.testing.assert_allclose(scale_block, scale_ref, rtol=1e-5, atol=1e-5)
+    np.testing.assert_allclose(w_block, w_ref, rtol=1e-4, atol=1e-4)
+    if zp_ref is not None:
+        assert zp_block is not None
+        np.testing.assert_allclose(zp_block, zp_ref, rtol=1e-5, atol=1e-5)
