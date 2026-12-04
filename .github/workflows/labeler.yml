@@ -1,18 +1,17 @@
-name: "Pull Request Labeler"
-permissions: read-all
+name: "Pull Request Labeler - PR Trigger"
+permissions:
+  contents: read
 
-on: [pull_request_target]
+on:
+  pull_request:
+    types: [opened, reopened, synchronize]
 
 jobs:
-  set-label:
+  trigger:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
     permissions:
       contents: read
-      pull-requests: write
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
     steps:
-      - uses: actions/labeler@bf12e9b00b37c5c0ca2b87b79b2daf7891dbda13 # v7.0.0
-        with:
-          repo-token: "${{ secrets.GITHUB_TOKEN }}"
-          configuration-path: '.github/action_configs/labeler.yml'
-          sync-labels: true
+      - name: Record pull request event
+        run: echo "Pull request event received; label updates run in the privileged workflow."
