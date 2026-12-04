@@ -1,0 +1,92 @@
+name: "Pull Request Labeler - Apply Labels"
+permissions: read-all
+
+on:
+  workflow_run:
+    workflows: ["Pull Request Labeler - PR Trigger"]
+    types: [completed]
+
+jobs:
+  set-label:
+    if: >-
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: write
+    steps:
+      - name: Validate triggering workflow and pull request
+        id: validate
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          github-token: "${{ secrets.GITHUB_TOKEN }}"
+          script: |
+            const runId = context.payload.workflow_run.id;
+            const { owner, repo } = context.repo;
+
+            const { data: run } = await github.rest.actions.getWorkflowRun({
+              owner,
+              repo,
+              run_id: runId
+            });
+
+            if (run.event !== "pull_request" || run.conclusion !== "success") {
+              core.info("Ignoring a run that did not come from a successful pull_request event.");
+              return;
+            }
+
+            const { data: sourceWorkflow } = await github.rest.actions.getWorkflow({
+              owner,
+              repo,
+              workflow_id: run.workflow_id
+            });
+
+            if (sourceWorkflow.path !== ".github/workflows/labeler.yml") {
+              core.info(`Ignoring unexpected source workflow: ${sourceWorkflow.path}`);
+              return;
+            }
+
+            const repositoryName = `${owner}/${repo}`.toLowerCase();
+            const validPullRequestNumbers = [];
+
+            for (const associatedPullRequest of run.pull_requests ?? []) {
+              if (!Number.isInteger(associatedPullRequest.number) || !associatedPullRequest.head?.sha) {
+                continue;
+              }
+
+              const { data: pullRequest } = await github.rest.pulls.get({
+                owner,
+                repo,
+                pull_number: associatedPullRequest.number
+              });
+
+              if (
+                pullRequest.state !== "open" ||
+                pullRequest.base.repo.full_name.toLowerCase() !== repositoryName ||
+                pullRequest.head.sha !== associatedPullRequest.head.sha
+              ) {
+                core.info(`Ignoring stale or unrelated pull request #${associatedPullRequest.number}.`);
+                continue;
+              }
+
+              validPullRequestNumbers.push(associatedPullRequest.number);
+            }
+
+            if (validPullRequestNumbers.length === 0) {
+              core.info("No current, open pull requests are associated with this run.");
+              return;
+            }
+
+            core.setOutput("pr-numbers", validPullRequestNumbers.join("\n"));
+
+      - name: Apply labels
+        if: steps.validate.outputs.pr-numbers != ''
+        uses: actions/labeler@bf12e9b00b37c5c0ca2b87b79b2daf7891dbda13 # v7.0.0
+        with:
+          repo-token: "${{ secrets.GITHUB_TOKEN }}"
+          configuration-path: ".github/action_configs/labeler.yml"
+          sync-labels: true
+          pr-number: ${{ steps.validate.outputs.pr-numbers }}
