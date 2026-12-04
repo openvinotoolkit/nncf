@@ -420,10 +420,11 @@ def _(x1: torch.Tensor, x2: torch.Tensor) -> torch.Tensor:
 def _(x: torch.Tensor, mask: torch.Tensor | None, axis: T_AXIS, keepdims: bool = False) -> torch.Tensor:
     if mask is None:
         return torch.mean(x, dim=axis, keepdim=keepdims)
-    # numpy.ma.mean returns float64
-    masked_x = x.to(torch.float64).masked_fill(mask, torch.nan)
+    result_dtype = torch.float16 if x.dtype == torch.float16 else torch.float64
+    accumulation_dtype = torch.float32 if x.dtype == torch.float16 else torch.float64
+    masked_x = x.to(accumulation_dtype).masked_fill(mask, torch.nan)
     ret = torch.nanmean(masked_x, dim=axis, keepdim=keepdims)
-    return torch.nan_to_num(ret)
+    return torch.nan_to_num(ret).to(result_dtype)
 
 
 @numeric.masked_median.register
@@ -437,9 +438,12 @@ def _(x: torch.Tensor, mask: torch.Tensor | None, axis: T_AXIS, keepdims: bool =
         np_masked_x = np.ma.array(x.detach().cpu().numpy(), mask=mask.detach().cpu().numpy())
         result = torch.tensor(np.ma.median(np_masked_x, axis=axis, keepdims=keepdims))
         return result.type(x.dtype).to(device)
-    pt_masked_x = x.masked_fill(mask, torch.nan)
+    if x.dtype == torch.float16:
+        pt_masked_x = x.to(torch.float32).masked_fill(mask, torch.nan)
+    else:
+        pt_masked_x = x.masked_fill(mask, torch.nan)
     ret = torch.nanquantile(pt_masked_x, q=0.5, dim=axis, keepdim=keepdims)
-    return torch.nan_to_num(ret)
+    return torch.nan_to_num(ret).to(x.dtype)
 
 
 @numeric.expand_dims.register

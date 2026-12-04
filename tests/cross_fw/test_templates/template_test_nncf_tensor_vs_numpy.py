@@ -194,6 +194,7 @@ F32_ROW = np.array([2.0, 0.5, 4.0], dtype=np.float32)
 F32_1D = np.array([3.0, -1.5, 2.0, 0.5, 7.25], dtype=np.float32)
 F32_ZEROS = np.array([[0.0, -2.0, 0.0], [4.0, 0.0, 6.0]], dtype=np.float32)
 F32_FRAC = np.array([[1.26, -2.75, 3.5], [-0.5, 2.5, 7.04]], dtype=np.float32)
+F16_2D = F32_FRAC.astype(np.float16)
 F32_3D = (RNG.permutation(24).astype(np.float32) * 1.5 - 10.0).reshape(2, 3, 4)
 F32_EMPTY = np.array([], dtype=np.float32)
 F32_0D = np.array(1.5, dtype=np.float32)
@@ -591,7 +592,9 @@ def _numeric_cases() -> Iterator[Case]:
     for axis, keepdims in itertools.product((None, 0, 1, (0, 1)), KEEPDIMS):
         kwargs = {"axis": axis, "keepdims": keepdims}
         yield Case("numeric.masked_mean", numeric.masked_mean, (F32_2D, MASK_2D), kwargs)
+        yield Case("numeric.masked_mean", numeric.masked_mean, (F16_2D, MASK_2D), kwargs)
         yield Case("numeric.masked_median", numeric.masked_median, (F32_2D, MASK_2D), kwargs)
+        yield Case("numeric.masked_median", numeric.masked_median, (F16_2D, MASK_2D), kwargs)
 
     yield Case("numeric.floor", numeric.floor, (F32_FRAC,))
     yield Case("numeric.ceil", numeric.ceil, (F32_FRAC,))
