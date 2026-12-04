@@ -22,6 +22,7 @@ import operator
 from abc import abstractmethod
 from dataclasses import dataclass
 from dataclasses import field
+from dataclasses import replace
 from enum import Enum
 from pathlib import Path
 from typing import Any, Callable, Iterator
@@ -591,10 +592,9 @@ def _numeric_cases() -> Iterator[Case]:
 
     for axis, keepdims in itertools.product((None, 0, 1, (0, 1)), KEEPDIMS):
         kwargs = {"axis": axis, "keepdims": keepdims}
-        yield Case("numeric.masked_mean", numeric.masked_mean, (F32_2D, MASK_2D), kwargs)
-        yield Case("numeric.masked_mean", numeric.masked_mean, (F16_2D, MASK_2D), kwargs)
-        yield Case("numeric.masked_median", numeric.masked_median, (F32_2D, MASK_2D), kwargs)
-        yield Case("numeric.masked_median", numeric.masked_median, (F16_2D, MASK_2D), kwargs)
+        for data in (F16_2D, F32_2D, F64_2X3, I64_2D, BOOL_2D):
+            yield Case("numeric.masked_mean", numeric.masked_mean, (data, MASK_2D), kwargs)
+            yield Case("numeric.masked_median", numeric.masked_median, (data, MASK_2D), kwargs)
 
     yield Case("numeric.floor", numeric.floor, (F32_FRAC,))
     yield Case("numeric.ceil", numeric.ceil, (F32_FRAC,))
@@ -732,6 +732,77 @@ CASES = [
     *_creation_cases(),
     *_linalg_cases(),
 ]
+
+
+def _map_float32_arrays(obj: Any, dtype: np.dtype) -> Any:
+    if isinstance(obj, Raw):
+        return Raw(_map_float32_arrays(obj.data, dtype))
+    if isinstance(obj, Keep):
+        return Keep(_map_float32_arrays(obj.data, dtype))
+    if isinstance(obj, np.ndarray):
+        return obj.astype(dtype) if obj.dtype == np.float32 else obj
+    if isinstance(obj, tuple):
+        return tuple(_map_float32_arrays(item, dtype) for item in obj)
+    if isinstance(obj, list):
+        return [_map_float32_arrays(item, dtype) for item in obj]
+    if isinstance(obj, dict):
+        return {key: _map_float32_arrays(value, dtype) for key, value in obj.items()}
+    return obj
+
+
+def _contains_float32(obj: Any) -> bool:
+    if isinstance(obj, (Raw, Keep)):
+        return _contains_float32(obj.data)
+    if isinstance(obj, np.ndarray):
+        return obj.dtype == np.float32
+    if isinstance(obj, (tuple, list)):
+        return any(_contains_float32(item) for item in obj)
+    if isinstance(obj, dict):
+        return any(_contains_float32(value) for value in obj.values())
+    return False
+
+
+_FLOAT_DTYPE_VARIANT_EXCLUSIONS = {
+    "Tensor.dtype",
+    "Tensor.view",
+    "linalg.cholesky",
+    "linalg.cholesky_inverse",
+    "linalg.inv",
+    "linalg.lstsq",
+    "linalg.norm",
+    "linalg.pinv",
+    "linalg.svd",
+    "numeric.dtype",
+    "numeric.finfo",
+    "numeric.view",
+}
+_FLOAT16_VARIANT_EXCLUSIONS = {"numeric.histogram"}
+
+
+def _add_float_dtype_variants(cases: list[Case]) -> list[Case]:
+    variants = []
+    for case in cases:
+        variants.append(case)
+        if case.target in _FLOAT_DTYPE_VARIANT_EXCLUSIONS or not (
+            _contains_float32(case.args) or _contains_float32(case.kwargs)
+        ):
+            continue
+        for dtype in (np.float16, np.float64):
+            if dtype is np.float16 and case.target in _FLOAT16_VARIANT_EXCLUSIONS:
+                continue
+            variants.append(
+                replace(
+                    case,
+                    args=_map_float32_arrays(case.args, np.dtype(dtype)),
+                    kwargs=_map_float32_arrays(case.kwargs, np.dtype(dtype)),
+                    rtol=max(case.rtol, 1e-3) if dtype is np.float16 else case.rtol,
+                    atol=max(case.atol, 1e-3) if dtype is np.float16 else case.atol,
+                )
+            )
+    return variants
+
+
+CASES = _add_float_dtype_variants(CASES)
 
 # Functions that can not be compared with numpy and are covered by the dedicated tests
 DEDICATED_TESTS = {

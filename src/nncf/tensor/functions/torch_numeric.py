@@ -437,13 +437,12 @@ def _(x: torch.Tensor, mask: torch.Tensor | None, axis: T_AXIS, keepdims: bool =
         device = x.device
         np_masked_x = np.ma.array(x.detach().cpu().numpy(), mask=mask.detach().cpu().numpy())
         result = torch.tensor(np.ma.median(np_masked_x, axis=axis, keepdims=keepdims))
-        return result.type(x.dtype).to(device)
-    if x.dtype == torch.float16:
-        pt_masked_x = x.to(torch.float32).masked_fill(mask, torch.nan)
-    else:
-        pt_masked_x = x.masked_fill(mask, torch.nan)
+        return result.to(device)
+    result_dtype = x.dtype if x.dtype.is_floating_point else torch.float64
+    computation_dtype = torch.float32 if x.dtype == torch.float16 else result_dtype
+    pt_masked_x = x.to(computation_dtype).masked_fill(mask, torch.nan)
     ret = torch.nanquantile(pt_masked_x, q=0.5, dim=axis, keepdim=keepdims)
-    return torch.nan_to_num(ret).to(x.dtype)
+    return torch.nan_to_num(ret).to(result_dtype)
 
 
 @numeric.expand_dims.register
