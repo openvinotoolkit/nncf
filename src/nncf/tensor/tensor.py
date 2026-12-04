@@ -202,6 +202,12 @@ class Tensor:
     def __lshift__(self, other: Tensor | T_NUMBER) -> Tensor:
         return Tensor(self.data << unwrap_tensor_data(other))
 
+    def __rlshift__(self, other: Tensor | T_NUMBER) -> Tensor:
+        return Tensor(unwrap_tensor_data(other) << self.data)
+
+    def __rrshift__(self, other: Tensor | T_NUMBER) -> Tensor:
+        return Tensor(unwrap_tensor_data(other) >> self.data)
+
     # Comparison operators
 
     def __lt__(self, other: Tensor | T_NUMBER) -> Tensor:

@@ -89,6 +89,8 @@ class Case:
     raises: type[Exception] | tuple[type[Exception], ...] | None = None
     rtol: float = 1e-5
     atol: float = 1e-6
+    expected_backend: TensorBackend | None = None
+    expected_device: TensorDeviceType | None = None
 
     @property
     def name(self) -> str:
@@ -156,6 +158,10 @@ def _assert_matches(res: Any, ref: Any, case: Case, device: TensorDeviceType) ->
         assert isinstance(res, Tensor)
         if case.check_device:
             assert res.device == device
+        if case.expected_backend is not None:
+            assert res.backend == case.expected_backend
+        if case.expected_device is not None:
+            assert res.device == case.expected_device
         res_data, ref_data = _to_numpy(res), _to_numpy(ref)
         assert res_data.shape == ref_data.shape
         if case.check_dtype:
@@ -378,6 +384,7 @@ def _operator_cases() -> Iterator[Case]:
     for name, fn in SHIFT_OPERATORS.items():
         for other in (1, I64_ROW, Raw(I64_ROW)):
             yield Case(f"Tensor.__{name}__", fn, (I64_2D_B, other))
+        yield Case(f"Tensor.__r{name}__", fn, (Raw(I64_2D_B), I64_ROW))
 
     for name, fn in COMPARISON_OPERATORS.items():
         for other in (F32_2D_B, F32_ROW, Raw(F32_2D_B), 1.5):
@@ -441,9 +448,21 @@ def _method_cases() -> Iterator[Case]:
         yield from _method_and_function("flatten", (data,))
         yield from _method_and_function("clone", (data,))
         yield from _method_and_function("tolist", (data,))
-        yield from _method_and_function("as_numpy_tensor", (data,), check_device=False)
+        yield from _method_and_function(
+            "as_numpy_tensor",
+            (data,),
+            check_device=False,
+            expected_backend=TensorBackend.numpy,
+            expected_device=TensorDeviceType.CPU,
+        )
     yield from _method_and_function("tolist", (I64_2D,))
-    yield from _method_and_function("as_numpy_tensor", (F32_EMPTY,), check_device=False)
+    yield from _method_and_function(
+        "as_numpy_tensor",
+        (F32_EMPTY,),
+        check_device=False,
+        expected_backend=TensorBackend.numpy,
+        expected_device=TensorDeviceType.CPU,
+    )
     yield Case("Tensor.clone", _clone_and_modify, (I64_2D,))
 
     for name in ("max", "min"):
@@ -609,6 +628,8 @@ def _numeric_cases() -> Iterator[Case]:
 
     for a_min, a_max in ((-1.0, 2.0), (F32_2D_B - 1.0, F32_2D_B + 1.0), (F32_ROW - 3.0, 4.0), (0.0, F32_ROW)):
         yield Case("numeric.clip", numeric.clip, (F32_2D, a_min, a_max))
+    yield Case("numeric.clip", numeric.clip, (F32_2D, F32_ROW, None))
+    yield Case("numeric.clip", numeric.clip, (F32_2D, None, F32_ROW))
 
     yield Case("numeric.as_tensor_like", numeric.as_tensor_like, (F32_2D, [1, 2, 3]))
     yield Case("numeric.as_tensor_like", numeric.as_tensor_like, (I64_2D, [[1, 2], [3, 4]]))

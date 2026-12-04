@@ -543,7 +543,7 @@ def finfo(a: Tensor) -> TypeInfo:
 
 
 @tensor_dispatcher
-def clip(a: Tensor, a_min: Tensor | float, a_max: Tensor | float) -> Tensor:
+def clip(a: Tensor, a_min: Tensor | float | None, a_max: Tensor | float | None) -> Tensor:
     """
     Clips all elements in input into the range [ a_min, a_max ]
 

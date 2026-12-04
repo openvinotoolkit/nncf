@@ -315,8 +315,8 @@ def _(a: T_NUMPY) -> TypeInfo:
 @numeric.clip.register
 def _(
     a: T_NUMPY,
-    a_min: T_NUMPY | float,
-    a_max: T_NUMPY | float,
+    a_min: T_NUMPY | float | None,
+    a_max: T_NUMPY | float | None,
 ) -> T_NUMPY:
     return np.clip(a, a_min, a_max)
 
