@@ -384,16 +384,24 @@ def test_end_to_end_alignment(weight_shape, weight_dtype, config, compression_kw
         or compression_kwargs.get("gptq")
         or compression_kwargs.get("lora_correction")
     )
+    is_only_scale_estimation = (
+        compression_kwargs.get("scale_estimation")
+        and not compression_kwargs.get("awq")
+        and not compression_kwargs.get("gptq")
+        and not compression_kwargs.get("lora_correction")
+    )
 
-    if is_data_aware and config.mode in [
-        CompressWeightsMode.INT8_ASYM,
-        CompressWeightsMode.INT8_SYM,
-        CompressWeightsMode.MXFP4,
-        CompressWeightsMode.FP4,
-        CompressWeightsMode.FP8_E4M3,
-        CompressWeightsMode.MXFP8_E4M3,
-    ]:
-        pytest.skip("Data-aware compression is not supported for INT8, MXFP4, FP4, MXFP8, FP8 modes.")
+    if is_data_aware and (
+        config.mode
+        in [
+            CompressWeightsMode.INT8_ASYM,
+            CompressWeightsMode.INT8_SYM,
+            CompressWeightsMode.FP4,
+            CompressWeightsMode.FP8_E4M3,
+        ]
+        or (not is_only_scale_estimation and config.mode in [CompressWeightsMode.MXFP4, CompressWeightsMode.MXFP8_E4M3])
+    ):
+        pytest.skip("Data-aware compression is not supported for this mode/algorithm combination.")
     if config.mode in [CompressWeightsMode.INT8_ASYM, CompressWeightsMode.INT8_SYM]:
         if weight_dtype in [TensorDataType.f8e4m3, TensorDataType.f8e5m2]:
             pytest.skip("INT8 compression is not supported for f8 dtypes.")
@@ -531,6 +539,9 @@ def _check_values(results, atol=0.0, rtol=0.0):
         if isinstance(numpy_result, float) and isinstance(ov_result, float):
             numpy_result = Tensor(np.array([numpy_result], dtype=np.float32))
             ov_result = Tensor(np.array([ov_result], dtype=np.float32))
+
+        assert not np.any(np.isnan(numpy_result.data)), f"NaN found in NumPy result for {key}"
+        assert not np.any(np.isnan(ov_result.data)), f"NaN found in OV result for {key}"
 
         # Note: For static-shaped OV models doing asymmetric compression with convertable divisions there maybe
         # misalignments equal to 1 quant between OV and NumPy. For more details see ticket 156511.
