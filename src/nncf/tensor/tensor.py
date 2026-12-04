@@ -11,6 +11,7 @@
 from __future__ import annotations
 
 import operator
+from types import EllipsisType
 from typing import Any, Iterator, cast
 
 import nncf
@@ -23,12 +24,16 @@ from nncf.tensor.definitions import TensorDataType
 from nncf.tensor.definitions import TensorDeviceType
 
 TTensor = Any
+T_INDEX_ITEM = int | slice | EllipsisType | list[int] | None
 
 
 class Tensor:
     """
     An interface to framework specific tensors for common NNCF algorithms.
     """
+
+    # Makes numpy defer to the reflected operators instead of unwrapping the Tensor.
+    __array_ufunc__ = None
 
     def __init__(self, data: TTensor | None):
         self._data = data.data if isinstance(data, Tensor) else data
@@ -65,12 +70,16 @@ class Tensor:
         return bool(self.data)
 
     def __iter__(self) -> Iterator[Tensor]:
-        return TensorIterator(self)
+        shape = self.shape
+        if not shape:
+            msg = "iteration over a 0-d tensor"
+            raise TypeError(msg)
+        return (self[i] for i in range(shape[0]))
 
-    def __getitem__(self, index: Tensor | int | tuple[Tensor | int, ...] | slice) -> Tensor:
+    def __getitem__(self, index: Tensor | T_INDEX_ITEM | tuple[Tensor | T_INDEX_ITEM, ...]) -> Tensor:
         return Tensor(self.data[unwrap_index(index)])
 
-    def __setitem__(self, index: Tensor | int | tuple[Tensor | int, ...] | slice, value: Any) -> None:
+    def __setitem__(self, index: Tensor | T_INDEX_ITEM | tuple[Tensor | T_INDEX_ITEM, ...], value: Any) -> None:
         self.data[unwrap_index(index)] = unwrap_tensor_data(value)
 
     def __str__(self) -> str:
@@ -87,8 +96,20 @@ class Tensor:
     def __or__(self, other: Tensor | T_NUMBER) -> Tensor:
         return Tensor(self.data | unwrap_tensor_data(other))
 
+    def __ror__(self, other: Tensor | T_NUMBER) -> Tensor:
+        return Tensor(unwrap_tensor_data(other) | self.data)
+
     def __and__(self, other: Tensor | T_NUMBER) -> Tensor:
         return Tensor(self.data & unwrap_tensor_data(other))
+
+    def __rand__(self, other: Tensor | T_NUMBER) -> Tensor:
+        return Tensor(unwrap_tensor_data(other) & self.data)
+
+    def __xor__(self, other: Tensor | T_NUMBER) -> Tensor:
+        return Tensor(self.data ^ unwrap_tensor_data(other))
+
+    def __rxor__(self, other: Tensor | T_NUMBER) -> Tensor:
+        return Tensor(unwrap_tensor_data(other) ^ self.data)
 
     def __add__(self, other: Tensor | T_NUMBER) -> Tensor:
         return Tensor(self.data + unwrap_tensor_data(other))
@@ -153,20 +174,39 @@ class Tensor:
     def __mod__(self, other: Tensor | T_NUMBER) -> Tensor:
         return cast(Tensor, _call_function("_binary_op_nowarn", self, other, operator.mod))
 
-    def __matmul__(self, other: Tensor | T_NUMBER) -> Tensor:
+    def __rmod__(self, other: Tensor | T_NUMBER) -> Tensor:
+        return cast(Tensor, _call_function("_binary_reverse_op_nowarn", self, other, operator.mod))
+
+    def __imod__(self, other: Tensor | T_NUMBER) -> Tensor:
+        self._data %= unwrap_tensor_data(other)
+        return self
+
+    def __matmul__(self, other: Tensor) -> Tensor:
         return Tensor(self.data @ unwrap_tensor_data(other))
+
+    def __rmatmul__(self, other: Tensor) -> Tensor:
+        return Tensor(unwrap_tensor_data(other) @ self.data)
 
     def __neg__(self) -> Tensor:
         return Tensor(-self.data)
 
+    def __abs__(self) -> Tensor:
+        return self.abs()
+
     def __invert__(self) -> Tensor:
         return Tensor(~self.data)
 
-    def __rshift__(self, other: T_NUMBER) -> Tensor:
+    def __rshift__(self, other: Tensor | T_NUMBER) -> Tensor:
         return Tensor(self.data >> unwrap_tensor_data(other))
 
-    def __lshift__(self, other: T_NUMBER) -> Tensor:
+    def __lshift__(self, other: Tensor | T_NUMBER) -> Tensor:
         return Tensor(self.data << unwrap_tensor_data(other))
+
+    def __rlshift__(self, other: Tensor | T_NUMBER) -> Tensor:
+        return Tensor(unwrap_tensor_data(other) << self.data)
+
+    def __rrshift__(self, other: Tensor | T_NUMBER) -> Tensor:
+        return Tensor(unwrap_tensor_data(other) >> self.data)
 
     # Comparison operators
 
@@ -196,10 +236,10 @@ class Tensor:
     def flatten(self) -> Tensor:
         return cast(Tensor, _call_function("flatten", self))
 
-    def max(self, axis: T_AXIS = None, keepdims: bool | None = False) -> Tensor:
+    def max(self, axis: T_AXIS = None, keepdims: bool = False) -> Tensor:
         return cast(Tensor, _call_function("max", self, axis, keepdims))
 
-    def min(self, axis: T_AXIS = None, keepdims: bool | None = False) -> Tensor:
+    def min(self, axis: T_AXIS = None, keepdims: bool = False) -> Tensor:
         return cast(Tensor, _call_function("min", self, axis, keepdims))
 
     def abs(self) -> Tensor:
@@ -252,26 +292,6 @@ def _call_function(func_name: str, *args: Any, **kwargs: Any) -> Any:
     return fn(*args, **kwargs)
 
 
-class TensorIterator(Iterator[Tensor]):
-    """Iterator for Tensor class"""
-
-    def __init__(self, tensor: Tensor) -> None:
-        self._tensor = tensor
-        self._index = 0
-
-    def __next__(self) -> Tensor:
-        tensor_shape = self._tensor.shape
-        if not tensor_shape:
-            msg = "iteration over a 0-d tensor"
-            raise TypeError(msg)
-        if self._index < tensor_shape[0]:
-            result = self._tensor[self._index]
-            self._index += 1
-            return result
-
-        raise StopIteration
-
-
 def unwrap_index(obj: Any | tuple[Any, ...]) -> TTensor | tuple[TTensor, ...]:
     """
     Unwraps the tensor data from the input object or tuple of objects.
@@ -294,6 +314,14 @@ def unwrap_tensor_data(obj: Any) -> TTensor:
     return obj.data if isinstance(obj, Tensor) else obj
 
 
+_BACKEND_TO_TENSOR_BACKEND: dict[BackendType, TensorBackend] = {
+    BackendType.OPENVINO: TensorBackend.numpy,
+    BackendType.ONNX: TensorBackend.numpy,
+    BackendType.TORCH_FX: TensorBackend.torch,
+    BackendType.TORCH: TensorBackend.torch,
+}
+
+
 def get_tensor_backend(backend: BackendType) -> TensorBackend:
     """
     Returns a tensor backend based on the provided backend.
@@ -301,14 +329,8 @@ def get_tensor_backend(backend: BackendType) -> TensorBackend:
     :param backend: Backend type.
     :return: Corresponding tensor backend type.
     """
-    BACKEND_TO_TENSOR_BACKEND: dict[BackendType, TensorBackend] = {
-        BackendType.OPENVINO: TensorBackend.numpy,
-        BackendType.ONNX: TensorBackend.numpy,
-        BackendType.TORCH_FX: TensorBackend.torch,
-        BackendType.TORCH: TensorBackend.torch,
-    }
-    if backend not in BACKEND_TO_TENSOR_BACKEND:
+    if backend not in _BACKEND_TO_TENSOR_BACKEND:
         msg = f"Unsupported backend type: {backend}"
         raise nncf.ValidationError(msg)
 
-    return BACKEND_TO_TENSOR_BACKEND[backend]
+    return _BACKEND_TO_TENSOR_BACKEND[backend]

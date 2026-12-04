@@ -27,7 +27,6 @@ from nncf.quantization.advanced_parameters import AdvancedCompressionParameters
 from nncf.quantization.algorithms.weight_compression.torch_fx_backend import FXAWQMultiply
 from nncf.scopes import Scope
 from nncf.tensor import Tensor
-from nncf.tensor import TensorDataType
 from nncf.torch.quantization.layers import BaseWeightsDecompressor
 from nncf.torch.quantization.layers import INT4AsymmetricWeightsDecompressor
 from nncf.torch.quantization.layers import INT4SymmetricWeightsDecompressor
@@ -57,7 +56,6 @@ from tests.torch.function_hook.quantization.test_weights_compression import Sequ
 from tests.torch.function_hook.quantization.test_weights_compression import SimpleMoEModel
 from tests.torch.fx.helpers import get_torch_fx_model
 from tests.torch.test_models.synthetic import ShortTransformer
-from tests.torch.test_tensor import cast_to
 
 REFERENCE_SCALES_DIR = TEST_ROOT / "torch" / "data" / "fx" / "reference_scales"
 SCOPED_CONFIGS_REFERENCES_DIR = TEST_ROOT / "torch" / "data" / "fx" / "references_scoped_configs"
@@ -420,10 +418,6 @@ class TestFXTemplateWeightCompression(TemplateWeightCompression):
     @staticmethod
     def to_tensor(t) -> torch.Tensor:
         return torch.tensor(t)
-
-    @staticmethod
-    def cast_to(x: torch.Tensor, dtype: TensorDataType) -> torch.Tensor:
-        return cast_to(x, dtype)
 
     @staticmethod
     def check_weights(model: torch.fx.GraphModule, ref_ids: list[int], transpose_a=False) -> None:
