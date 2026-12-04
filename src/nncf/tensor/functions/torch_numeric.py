@@ -334,7 +334,7 @@ def _(a: torch.Tensor, b: torch.Tensor | float, operator_fn: Callable[..., Any])
 def _(a: torch.Tensor, a_min: torch.Tensor | float, a_max: torch.Tensor | float) -> torch.Tensor:
     if isinstance(a_min, torch.Tensor) != isinstance(a_max, torch.Tensor):
         # torch.clip does not accept a tensor bound together with a number bound
-        return torch.clip(torch.clip(a, min=a_min), max=a_max)
+        return torch.clip(torch.clip(a, min=a_min), max=a_max).to(dtype=a.dtype)
     return torch.clip(a, a_min, a_max)  # type: ignore[arg-type]
 
 
