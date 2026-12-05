@@ -1787,10 +1787,13 @@ def test_lora_adapters_in_the_graph(params, transpose_a, transpose_b):
         (CompressWeightsMode.NF4, True, True),
     ),
 )
-def test_lora_adapters_reduce_noise(zero_seed, mode, apply_regularization, is_per_channel, mocker, tmp_path):
+@pytest.mark.parametrize("transpose_a", [False, True])
+def test_lora_adapters_reduce_noise(
+    zero_seed, mode, apply_regularization, is_per_channel, mocker, tmp_path, transpose_a
+):
     mocker.patch("nncf.quantization.algorithms.weight_compression.lora_correction.DEBUG_LOG_DIR", str(tmp_path))
 
-    model = LMLinearModel()
+    model = LMLinearModel(transpose_a=transpose_a)
     group_size = -1 if is_per_channel else model.hidden_dim // 2
     model = model.ov_model
     n_iters = 1
@@ -1809,7 +1812,7 @@ def test_lora_adapters_reduce_noise(zero_seed, mode, apply_regularization, is_pe
     int4_out = next(iter(int4_out.values()))
     noise_before = np.mean(np.abs(fp32_out - int4_out))
 
-    model = LMLinearModel().ov_model
+    model = LMLinearModel(transpose_a=transpose_a).ov_model
 
     with nncf_debug():
         int4_model = compress_weights(
