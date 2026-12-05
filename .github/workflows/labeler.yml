@@ -1,6 +1,5 @@
 name: "Pull Request Labeler - PR Trigger"
-permissions:
-  contents: read
+permissions: read-all
 
 on:
   pull_request:
@@ -13,5 +12,15 @@ jobs:
     permissions:
       contents: read
     steps:
-      - name: Record pull request event
-        run: echo "Pull request event received; label updates run in the privileged workflow."
+      - name: Save pull request number
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          echo "{\"pr_number\": $PR_NUMBER}" > pr_number.json
+
+      - name: Upload pull request number
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: labeler-pr-number
+          path: pr_number.json
+          if-no-files-found: error

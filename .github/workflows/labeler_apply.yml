@@ -8,9 +8,6 @@ on:
 
 jobs:
   set-label:
-    if: >-
-      github.event.workflow_run.event == 'pull_request' &&
-      github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -18,75 +15,24 @@ jobs:
       contents: read
       pull-requests: write
     steps:
-      - name: Validate triggering workflow and pull request
-        id: validate
-        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+      - name: Download pull request number
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          github-token: "${{ secrets.GITHUB_TOKEN }}"
-          script: |
-            const runId = context.payload.workflow_run.id;
-            const { owner, repo } = context.repo;
+          name: labeler-pr-number
+          path: .
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
 
-            const { data: run } = await github.rest.actions.getWorkflowRun({
-              owner,
-              repo,
-              run_id: runId
-            });
-
-            if (run.event !== "pull_request" || run.conclusion !== "success") {
-              core.info("Ignoring a run that did not come from a successful pull_request event.");
-              return;
-            }
-
-            const { data: sourceWorkflow } = await github.rest.actions.getWorkflow({
-              owner,
-              repo,
-              workflow_id: run.workflow_id
-            });
-
-            if (sourceWorkflow.path !== ".github/workflows/labeler.yml") {
-              core.info(`Ignoring unexpected source workflow: ${sourceWorkflow.path}`);
-              return;
-            }
-
-            const repositoryName = `${owner}/${repo}`.toLowerCase();
-            const validPullRequestNumbers = [];
-
-            for (const associatedPullRequest of run.pull_requests ?? []) {
-              if (!Number.isInteger(associatedPullRequest.number) || !associatedPullRequest.head?.sha) {
-                continue;
-              }
-
-              const { data: pullRequest } = await github.rest.pulls.get({
-                owner,
-                repo,
-                pull_number: associatedPullRequest.number
-              });
-
-              if (
-                pullRequest.state !== "open" ||
-                pullRequest.base.repo.full_name.toLowerCase() !== repositoryName ||
-                pullRequest.head.sha !== associatedPullRequest.head.sha
-              ) {
-                core.info(`Ignoring stale or unrelated pull request #${associatedPullRequest.number}.`);
-                continue;
-              }
-
-              validPullRequestNumbers.push(associatedPullRequest.number);
-            }
-
-            if (validPullRequestNumbers.length === 0) {
-              core.info("No current, open pull requests are associated with this run.");
-              return;
-            }
-
-            core.setOutput("pr-numbers", validPullRequestNumbers.join("\n"));
+      - name: Read pull request number
+        id: pr
+        run: |
+          PR_NUMBER=$(jq -er '.pr_number | select(type == "number" and . > 0 and floor == .)' pr_number.json)
+          echo "pr_number=$PR_NUMBER" >> "$GITHUB_OUTPUT"
 
       - name: Apply labels
-        if: steps.validate.outputs.pr-numbers != ''
         uses: actions/labeler@bf12e9b00b37c5c0ca2b87b79b2daf7891dbda13 # v7.0.0
         with:
           repo-token: "${{ secrets.GITHUB_TOKEN }}"
           configuration-path: ".github/action_configs/labeler.yml"
           sync-labels: true
-          pr-number: ${{ steps.validate.outputs.pr-numbers }}
+          pr-number: ${{ steps.pr.outputs.pr_number }}
