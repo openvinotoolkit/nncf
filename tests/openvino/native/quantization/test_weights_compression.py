@@ -46,6 +46,7 @@ from nncf.quantization.advanced_parameters import AdvancedCompressionParameters 
 from nncf.quantization.advanced_parameters import AdvancedGPTQParameters as GPTQParams
 from nncf.quantization.advanced_parameters import AdvancedLoraCorrectionParameters as LoraParams
 from nncf.quantization.advanced_parameters import GroupSizeFallbackMode
+from nncf.quantization.algorithms.weight_compression import lora_correction
 from nncf.quantization.algorithms.weight_compression.config import WeightCompressionConfig
 from nncf.quantization.algorithms.weight_compression.config import WeightCompressionParameters
 from nncf.quantization.algorithms.weight_compression.mixed_precision import MIXED_PRECISION_CRITERIA
@@ -1787,10 +1788,14 @@ def test_lora_adapters_in_the_graph(params, transpose_a, transpose_b):
         (CompressWeightsMode.NF4, True, True),
     ),
 )
-def test_lora_adapters_reduce_noise(zero_seed, mode, apply_regularization, is_per_channel, mocker, tmp_path):
+@pytest.mark.parametrize("transpose_a", [False, True])
+def test_lora_adapters_reduce_noise(
+    zero_seed, mode, apply_regularization, is_per_channel, mocker, tmp_path, transpose_a
+):
     mocker.patch("nncf.quantization.algorithms.weight_compression.lora_correction.DEBUG_LOG_DIR", str(tmp_path))
+    spy = mocker.spy(lora_correction, "process_stats")
 
-    model = LMLinearModel()
+    model = LMLinearModel(transpose_a=transpose_a)
     group_size = -1 if is_per_channel else model.hidden_dim // 2
     model = model.ov_model
     n_iters = 1
@@ -1809,7 +1814,7 @@ def test_lora_adapters_reduce_noise(zero_seed, mode, apply_regularization, is_pe
     int4_out = next(iter(int4_out.values()))
     noise_before = np.mean(np.abs(fp32_out - int4_out))
 
-    model = LMLinearModel().ov_model
+    model = LMLinearModel(transpose_a=transpose_a).ov_model
 
     with nncf_debug():
         int4_model = compress_weights(
@@ -1826,6 +1831,11 @@ def test_lora_adapters_reduce_noise(zero_seed, mode, apply_regularization, is_pe
                 )
             ),
         )
+    assert spy.call_count > 0
+    expected_axis = 1 if transpose_a else 2
+    for call in spy.call_args_list:
+        assert call.args[2] == expected_axis
+
     compiled_model = ie.compile_model(int4_model, "CPU")
     infer_request = compiled_model.create_infer_request()
     int4_out = infer_request.infer(input_data, share_inputs=True)
