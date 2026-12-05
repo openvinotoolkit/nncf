@@ -12,15 +12,19 @@ jobs:
     permissions:
       contents: read
     steps:
-      - name: Save pull request number
+      - name: Save pull request info
         env:
           PR_NUMBER: ${{ github.event.pull_request.number }}
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
         run: |
-          echo "{\"pr_number\": $PR_NUMBER}" > pr_number.json
+          jq -n --argjson pr_number "$PR_NUMBER" --arg base_ref "$BASE_REF" \
+            '{pr_number: $pr_number, base_ref: $base_ref}' > pr_info.json
+          echo "Saved pull request info:"
+          cat pr_info.json
 
-      - name: Upload pull request number
+      - name: Upload pull request info
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: labeler-pr-number
-          path: pr_number.json
+          name: labeler-pr-info
+          path: pr_info.json
           if-no-files-found: error
