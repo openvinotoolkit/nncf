@@ -21,6 +21,8 @@
 
 </div>
 
+test
+
 Neural Network Compression Framework (NNCF) provides a suite of post-training and training-time algorithms for
 optimizing inference of neural networks in [OpenVINO&trade;](https://docs.openvino.ai) with a minimal accuracy drop.
 
