@@ -215,7 +215,7 @@ timm/mobilenetv3_small_050_backend_ONNX:
 timm/mobilenetv3_small_050_backend_OV:
   metric_value: 0.42126
 timm/mobilenetv3_small_050_backend_TORCH:
-  metric_value: 0.42850
+  metric_value: 0.42744
 timm/mobilenetv3_small_050_BC_backend_FP32:
   metric_value: 0.57906
 timm/mobilenetv3_small_050_BC_backend_ONNX:
