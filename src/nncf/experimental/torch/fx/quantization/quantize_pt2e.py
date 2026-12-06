@@ -10,10 +10,12 @@
 # limitations under the License.
 
 from copy import deepcopy
+from itertools import islice
 
 import torch.fx
 from torch.fx import GraphModule
 from torch.fx.passes.infra.pass_manager import PassManager
+from torchao.quantization.pt2e.quantize_pt2e import prepare_qat_pt2e
 from torchao.quantization.pt2e.quantizer import PortNodeMetaForQDQ
 from torchao.quantization.pt2e.quantizer.quantizer import Quantizer
 from torchao.quantization.pt2e.utils import _disallow_eval_train
@@ -145,6 +147,53 @@ def quantize_pt2e(
     quantized_model = GraphModule(quantized_model, quantized_model.graph)
 
     return quantized_model
+
+
+@api(canonical_alias="nncf.experimental.torch.fx.quantize_qat_pt2e")
+def quantize_qat_pt2e(
+    model: torch.fx.GraphModule,
+    quantizer: Quantizer,
+    calibration_dataset: Dataset | None = None,
+    subset_size: int = 300,
+    do_copy: bool = False,
+) -> torch.fx.GraphModule:
+    """
+    Prepares a ``torch.fx.GraphModule`` model for Quantization-Aware Training (QAT)
+    using the provided torchao/PT2E quantizer, aligned with ``prepare_qat_pt2e``.
+
+    :param model: A ``torch.fx.GraphModule`` instance to be prepared for QAT.
+    :param quantizer: TorchAO/PT2E quantizer to annotate nodes in the graph with
+        quantization setups.
+    :param calibration_dataset: Optional representative dataset used to initialize
+        the inserted fake-quantize observers before QAT fine-tuning.
+    :param subset_size: Number of calibration samples to run when
+        ``calibration_dataset`` is provided.
+    :param do_copy: If ``True``, prepares a deep copy of ``model``; otherwise
+        modifies ``model`` in place.
+    :return: A ``torch.fx.GraphModule`` with ``FakeQuantize`` modules ready for QAT.
+    """
+    nncf_logger.warning("This is an experimental feature and may change in the future without notice.")
+
+    if subset_size < 1:
+        msg = "Subset size must be positive."
+        raise nncf.ValidationError(msg)
+
+    if do_copy:
+        model = deepcopy(model)
+
+    prepared_model = prepare_qat_pt2e(model, quantizer)
+
+    if calibration_dataset is not None:
+        with torch.no_grad():
+            for data_item in islice(calibration_dataset.get_inference_data(), subset_size):
+                if isinstance(data_item, dict):
+                    prepared_model(**data_item)
+                elif isinstance(data_item, tuple):
+                    prepared_model(*data_item)
+                else:
+                    prepared_model(data_item)
+
+    return prepared_model
 
 
 def _quant_node_constraint(n: torch.fx.Node) -> bool:
