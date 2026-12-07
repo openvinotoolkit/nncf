@@ -5,6 +5,6 @@ numpy==2.2.6
 openvino==2026.3.1
 optimum-intel==2.3.0
 optimum==2.3.0
-transformers==5.5.0
+transformers==5.15.1
 datasets==5.0.1
 accelerate==1.15.0
