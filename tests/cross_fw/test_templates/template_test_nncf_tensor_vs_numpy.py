@@ -440,7 +440,8 @@ def _method_cases() -> Iterator[Case]:
     for axis in (None, 0, -1, (0, 3)):
         yield from _method_and_function("squeeze", (I64_SQUEEZE,), kwargs={"axis": axis})
     yield from _method_and_function("squeeze", (I64_SQUEEZE, 0))
-    yield from _method_and_function("squeeze", (I64_SQUEEZE,), kwargs={"axis": (0, 1)}, raises=ValueError)
+    for axis in (1, (0, 1)):
+        yield from _method_and_function("squeeze", (I64_SQUEEZE,), kwargs={"axis": axis}, raises=ValueError)
     for axis in (42, (0, 42)):
         yield from _method_and_function("squeeze", (I64_SQUEEZE,), kwargs={"axis": axis}, raises=IndexError)
 
