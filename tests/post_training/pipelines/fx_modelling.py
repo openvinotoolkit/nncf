@@ -62,6 +62,9 @@ class FXAutoModelForCausalLM(OptimizedModel, GenerationMixin):
     def _supports_default_dynamic_cache(self) -> bool:
         return False
 
+    def get_experts_implementation(self) -> dict[str, str]:
+        # Required by GenerationMixin in newer transformers; the FX graph has no switchable MoE experts.
+        return {}
 
 @torch.no_grad()
 def convert_and_export_with_cache(model: PreTrainedModel):
