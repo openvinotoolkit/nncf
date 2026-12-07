@@ -630,6 +630,9 @@ def _numeric_cases() -> Iterator[Case]:
         yield Case("numeric.clip", numeric.clip, (F32_2D, a_min, a_max))
     yield Case("numeric.clip", numeric.clip, (F32_2D, F32_ROW, None))
     yield Case("numeric.clip", numeric.clip, (F32_2D, None, F32_ROW))
+    for a_min, a_max in ((F64_2X3 + 0.5, 4.5), (1.5, F64_2X3 + 0.5), (F64_2X3 + 0.5, F64_2X3 + 1.5)):
+        yield Case("numeric.clip", numeric.clip, (I64_2D, a_min, a_max))
+        yield Case("numeric.clip", numeric.clip, (F32_2D, a_min, a_max))
 
     yield Case("numeric.as_tensor_like", numeric.as_tensor_like, (F32_2D, [1, 2, 3]))
     yield Case("numeric.as_tensor_like", numeric.as_tensor_like, (I64_2D, [[1, 2], [3, 4]]))
