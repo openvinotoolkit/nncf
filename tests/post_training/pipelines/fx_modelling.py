@@ -66,6 +66,7 @@ class FXAutoModelForCausalLM(OptimizedModel, GenerationMixin):
         # Required by GenerationMixin in newer transformers; the FX graph has no switchable MoE experts.
         return {}
 
+
 @torch.no_grad()
 def convert_and_export_with_cache(model: PreTrainedModel):
     """
