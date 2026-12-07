@@ -696,7 +696,14 @@ def _creation_cases() -> Iterator[Case]:
 
     for data in (F32_2D, I64_2D, BOOL_2D, F32_0D):
         kwargs = {"backend": Placeholder.BACKEND}
-        yield Case("numeric.from_numpy", numeric.from_numpy, (Keep(data),), kwargs, check_device=False)
+        yield Case(
+            "numeric.from_numpy",
+            numeric.from_numpy,
+            (Keep(data),),
+            kwargs,
+            check_device=False,
+            expected_device=TensorDeviceType.CPU,
+        )
 
 
 def _linalg_cases() -> Iterator[Case]:
