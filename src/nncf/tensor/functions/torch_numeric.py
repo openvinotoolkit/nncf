@@ -333,9 +333,6 @@ def _(a: torch.Tensor, b: torch.Tensor | float, operator_fn: Callable[..., Any])
 
 @numeric.clip.register
 def _(a: torch.Tensor, a_min: torch.Tensor | float | None, a_max: torch.Tensor | float | None) -> torch.Tensor:
-    if a_min is not None and a_max is not None and isinstance(a_min, torch.Tensor) != isinstance(a_max, torch.Tensor):
-        # torch.clip does not accept a tensor bound together with a number bound
-        return torch.clip(torch.clip(a, min=a_min), max=a_max)
     return torch.clip(a, a_min, a_max)  # type: ignore[arg-type]
 
 

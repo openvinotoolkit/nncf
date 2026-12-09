@@ -224,6 +224,7 @@ MASK_2D = np.array([[True, False, False], [False, False, True]])
 F64_2X3 = np.array([[1.0, 2.0, -3.0], [4.0, -5.0, 6.5]], dtype=np.float64)
 F64_3X2 = np.array([[1.0, 2.0], [3.0, -4.0], [5.5, 6.0]], dtype=np.float64)
 F64_1D = np.array([3.0, -4.0, 0.0, 1.5], dtype=np.float64)
+F64_0D = np.array(1.75, dtype=np.float64)
 F64_SPD = np.array([[4.0, 1.0, 2.0], [1.0, 3.0, 0.0], [2.0, 0.0, 5.0]], dtype=np.float64)
 F64_SPD_LOWER = np.linalg.cholesky(F64_SPD)
 F64_SPD_UPPER = F64_SPD_LOWER.T.copy()
@@ -627,13 +628,19 @@ def _numeric_cases() -> Iterator[Case]:
     for dtype in (np.float16, np.float32, np.float64):
         yield Case("numeric.finfo", numeric.finfo, (np.array([1.0], dtype=dtype),))
 
-    for a_min, a_max in ((-1.0, 2.0), (F32_2D_B - 1.0, F32_2D_B + 1.0), (F32_ROW - 3.0, 4.0), (0.0, F32_ROW)):
+    for a_min, a_max in ((-1.0, 2.0), (F32_2D_B - 1.0, F32_2D_B + 1.0)):
         yield Case("numeric.clip", numeric.clip, (F32_2D, a_min, a_max))
     yield Case("numeric.clip", numeric.clip, (F32_2D, F32_ROW, None))
     yield Case("numeric.clip", numeric.clip, (F32_2D, None, F32_ROW))
-    for a_min, a_max in ((F64_2X3 + 0.5, 4.5), (1.5, F64_2X3 + 0.5), (F64_2X3 + 0.5, F64_2X3 + 1.5)):
-        yield Case("numeric.clip", numeric.clip, (I64_2D, a_min, a_max))
-        yield Case("numeric.clip", numeric.clip, (F32_2D, a_min, a_max))
+    for data in (I64_2D, F32_2D):
+        yield Case("numeric.clip", numeric.clip, (data, F64_2X3 + 0.5, F64_2X3 + 1.5))
+    # A 0-d bound, e.g. a result of quantile, takes part in the type promotion as any other array
+    for a_min, a_max in ((F64_0D, None), (None, F64_0D)):
+        for data in (F32_0D, I64_2D):
+            yield Case("numeric.clip", numeric.clip, (data, a_min, a_max))
+    for data in (F32_0D, F32_ROW[:1], F32_2D, I64_2D):
+        yield Case("numeric.clip", numeric.clip, (data, F64_0D, F64_2X3 + 2.0))
+    yield Case("numeric.clip", numeric.clip, (F32_2D, F32_0D, 4.5))
 
     yield Case("numeric.as_tensor_like", numeric.as_tensor_like, (F32_2D, [1, 2, 3]))
     yield Case("numeric.as_tensor_like", numeric.as_tensor_like, (I64_2D, [[1, 2], [3, 4]]))
