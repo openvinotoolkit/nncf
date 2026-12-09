@@ -45,7 +45,9 @@ F4E2M1_QUANTILES = np.array(
         -1.5,
         -1.0,
         -0.5,
-        -0.0,
+        # Fix (Issue 5 - sign of zero in f4e2m1): use +0.0 instead of -0.0 so non-negative values
+        # in [0, 0.25] quantize to +0.0, matching OpenVINO ov.Type.f4e2m1.
+        0.0,
         0.5,
         1.0,
         1.5,

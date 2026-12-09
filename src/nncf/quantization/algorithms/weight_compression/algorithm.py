@@ -1153,6 +1153,7 @@ class WeightCompression(Algorithm):
                         and node.metatype in self._backend_entity.embedding_metatypes
                         and isinstance(reduction_axes, tuple)
                         and len(reduction_axes) != 1
+                        and self._backup_mode != BackupMode.MXFP8_E4M3
                     ):
                         # NNCF supports multiple reduction axes only for ops with group_size != -1.
                         # Convolution ops are always kept in backup mode.
@@ -1200,6 +1201,20 @@ class WeightCompression(Algorithm):
                         raise nncf.UnsupportedModelError(msg)
 
                     wc_config = self._get_backup_config(weight_dtype)
+                    # Fix (Issue 7 - multi-axis weights like Convolutions crashing under group-wise backup modes
+                    # such as default backup_mode=MXFP8_E4M3 with group_size=32):
+                    # Group-wise quantization requires a single reduction axis; fixed-group-size modes cannot fall back
+                    # to per-channel (-1), so keep multi-axis weights in original precision (None).
+                    if wc_config is not None and wc_config.group_size != -1 and len(reduction_axes) != 1:
+                        if wc_config.mode in FIXED_GROUP_SIZE_MODES:
+                            nncf_logger.warning(
+                                f"Weight compression with {wc_config.mode.value} requires a single reduction axis, "
+                                f"but {len(reduction_axes)} given for node {node.node_name}. "
+                                "The node will be kept in original precision."
+                            )
+                            wc_config = None
+                        else:
+                            wc_config = dataclasses.replace(wc_config, group_size=-1)
                     weight_params = WeightCompressionParameters(
                         weight_name, node, weight_port_id, weight_dtype, weight_shape, reduction_axes, wc_config
                     )
@@ -1225,9 +1240,19 @@ class WeightCompression(Algorithm):
                 if len(weight_param.reduction_axes) != 1:
                     group_size_values[weight_param.weight_name] = -1
         if self._group_size_fallback_mode == GroupSizeFallbackMode.IGNORE:
-            all_weight_params, ratio_defining_params, skipped_weight_params = self._handle_ignore_group_size_fallback(
-                all_weight_params, ratio_defining_params, skipped_weight_params, group_size_values
+            # Fix (Issue 7 - GroupSizeFallbackMode.IGNORE missing group-wise backup layers such as MXFP8_E4M3):
+            # Include non-ratio-defining backup layers whose backup config has group_size != -1 so layers like
+            # lm_head/embeddings with non-divisible channel sizes are also ignored instead of failing validation.
+            ignore_group_sizes = dict(group_size_values)
+            for wp in all_weight_params:
+                if wp.weight_name not in ignore_group_sizes and wp.compression_config is not None:
+                    ignore_group_sizes[wp.weight_name] = wp.compression_config.group_size
+            ignore_target_params = [wp for wp in all_weight_params if wp.weight_name in ignore_group_sizes]
+            all_weight_params, _, skipped_weight_params = self._handle_ignore_group_size_fallback(
+                all_weight_params, ignore_target_params, skipped_weight_params, ignore_group_sizes
             )
+            remaining_weight_names = {wp.weight_name for wp in all_weight_params}
+            ratio_defining_params = [wp for wp in ratio_defining_params if wp.weight_name in remaining_weight_names]
         if self._group_size_fallback_mode == GroupSizeFallbackMode.ADJUST:
             ratio_defining_params, group_size_values = self._handle_adjust_group_size_fallback(
                 ratio_defining_params, group_size_values

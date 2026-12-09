@@ -636,7 +636,14 @@ def compress_weights(
             if not scale_estimation or any((awq, gptq, lora_correction)):
                 not_supported_modes |= {CompressWeightsMode.MXFP4, CompressWeightsMode.MXFP8_E4M3}
 
-            unsupported_selected_modes = selected_modes & not_supported_modes
+            # Fix (Issue 7 - backup_mode bypassing algorithm compatibility validation):
+            # Also check explicitly specified backup_mode against not_supported_modes so e.g.
+            # backup_mode=BackupMode.MXFP8_E4M3 cannot run unsupported AWQ/GPTQ/LoRA correction.
+            modes_to_check = set(selected_modes)
+            if backup_mode is not None and backup_mode != BackupMode.NONE:
+                modes_to_check.add(CompressWeightsMode(backup_mode.value))
+
+            unsupported_selected_modes = modes_to_check & not_supported_modes
             if unsupported_selected_modes:
                 msg = (
                     "AWQ, Scale Estimation, GPTQ or Lora Correction algorithm is defined,"

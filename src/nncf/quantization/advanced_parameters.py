@@ -326,9 +326,11 @@ class AdvancedScaleEstimationParameters:
     :param subset_size: The number of samples for scale estimation.
     :type subset_size: int
     :param initial_steps: The number of the steps for absmax scale rectification.
+        Unused for MXFP formats since E8M0 scales are discrete powers of two.
     :type initial_steps: int
     :param scale_steps: The number of the steps for grid search scale rectification
-        from 1.0 to 1.0 - 0.05 * scale_step.
+        from 1.0 to 1.0 - 0.05 * scale_step (or `scale_steps` lower E8M0 powers of two
+        `scale * 2**(-k)` for `k = 1..scale_steps` in MXFP formats).
     :type scale_steps: int
     :param weight_penalty: coefficient for penalty between fp and compressed weights. If -1 then doesn't apply.
     :type weight_penalty: float

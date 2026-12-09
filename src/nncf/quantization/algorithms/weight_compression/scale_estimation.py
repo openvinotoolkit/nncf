@@ -105,7 +105,7 @@ class ScaleEstimation:
         backend_entity: WeightCompressionAlgoBackend | None = None,
     ) -> dict[str, CompressedWeight]:
         """
-        Estimates better scale for the int4 nodes in the model.
+        Estimates better scale for the 4-bit and MXFP (MXFP4, MXFP8_E4M3) nodes in the model.
         Minimizes per-group difference between floating point MatMul and
         MatMul with compressed weights.
         The algorithm computes weighted scale for the group of weights in MatMul, which
@@ -189,10 +189,10 @@ class ScaleEstimation:
         :param act_ch_axis: The activation channel axis. Defaults to -1.
         :param subset_size: The number of samples to use for scale estimation. Defaults to 32.
         :param initial_steps: The number of steps for initial scale rectification using activation statistics.
-            Defaults to 5.
-        :param scale_steps: The number of steps for refining the scale using a grid search. Defaults to 10
-            for any case besides MXFP compression. For MXFP compression, the number of steps is hardcoded to 2
-            if scale_steps==0 is not passed.
+            Defaults to 5. Unused for MXFP formats since E8M0 scales are discrete powers of two.
+        :param scale_steps: The number of steps for refining the scale using a grid search. Defaults to 10.
+            For MXFP formats, directly evaluates `scale_steps` lower E8M0 powers of two (`scale * 2**(-k)` for
+            `k = 1..scale_steps`).
         :param weight_penalty: Penalty coefficient applied to the difference between floating-point
             and quantized weights. A value of -1 disables the penalty. Defaults to -1.0.
         :return: A tensor containing the calculated quantization scales and zero points if applicable.
@@ -239,21 +239,7 @@ class ScaleEstimation:
         scale = compressed_weight.scale
         compressed_weight = compressed_weight.get_unscaled_tensor()
 
-        s = fns.unsqueeze(s, -2)
-        s, _ = reshape_weight_for_grouped_quantization(s, reduction_axis, group_size)
-
         weight, _ = reshape_weight_for_grouped_quantization(weight, reduction_axis, group_size)
-
-        # all weight in group has importance based on corresponding input activations
-        importance = fns.ones_like(weight)
-        importance = importance * s
-
-        target, zero_mask = get_target_zero_mask(compressed_weight, zp)
-        importance = fns.where(zero_mask, 0.0, importance)
-
-        # normalize importances for every group of weights to make sum of them equal to 1.0
-        denum = fns.sum(importance, axis=-1, keepdims=True)
-        importance = importance / (denum + eps)
 
         X, _ = reshape_weight_for_grouped_quantization(X, -2, group_size)
         fp_outs = fns.matmul(fns.moveaxis(weight, -2, -3), X)
@@ -272,120 +258,143 @@ class ScaleEstimation:
         result_scale = scale
 
         is_mxfp = config.mode in (CompressWeightsMode.MXFP8_E4M3, CompressWeightsMode.MXFP4)
-        min_scale = 2.0**-127 if is_mxfp else eps
-        scale_sign = scale / fns.abs(scale)
-        zero_scale = 0.001
-        zero_mask = zero_scale * zero_mask.astype(weight.dtype)
+        if is_mxfp:
+            # Fix (ScaleEstimation MXFP Issues 1, 2 & 3):
+            # Directly search lower E8M0 powers of two (`scale * 2**(-k)` for `k = 1..scale_steps`):
+            # 1) Avoids stale `importance` zero-mask permanently zeroing out active channels that underflowed
+            #    at the baseline scale, and avoids `estimate_scales` snapping lower candidates back to outliers.
+            # 2) Uses exact equality (`fns.all(candidate_scale == prev_candidate_scale)`) instead of
+            #    `fns.allclose(atol=1e-8)`, which prematurely exited for E8M0 scales <= 2^-26.
+            # 3) Respects user-configured `scale_steps` (covering multi-octave outliers beyond s/2) and skips
+            #    the no-op `initial_steps` / redundant `factor=1.0` / double-quantization passes.
+            candidate_scale = scale
+            for _ in range(scale_steps):
+                # Halve iteratively instead of multiplying by 0.5**scale_step to avoid float32 scalar underflow
+                # when scale_steps is large.
+                next_scale = convert_to_mxfp_scale(candidate_scale * 0.5)
+                if fns.all(next_scale == candidate_scale):
+                    break
+                candidate_scale = next_scale
 
-        # iterative rectification of initial scale
-        for i in range(initial_steps):
-            near_to_ideal_scale = estimate_scales(weight, target, zero_mask, importance)
-            near_to_ideal_scale = near_to_ideal_scale * scale_sign
-            near_to_ideal_scale = fns.where(fns.abs(near_to_ideal_scale) < min_scale, result_scale, near_to_ideal_scale)
+                q_weights_ = float_quantize_dequantize_weight(weight, config, precomputed_scale=candidate_scale)
+                q_outs = fns.matmul(fns.moveaxis(q_weights_, -2, -3), X)
+                candidate_diffs = fns.mean((fp_outs - q_outs) ** 2, axis=-1)
+                candidate_diffs = fns.moveaxis(candidate_diffs, -1, -2)
+                if weight_penalty > 0.0:
+                    candidate_diffs += weight_penalty * fns.mean((q_weights_ - weight) ** 2, axis=-1)
 
-            scale_to_apply = near_to_ideal_scale
-            if not config.is_integer:
-                if is_mxfp:
-                    # For MXFP formats, convert the estimated scale to the nearest E8M0 power of two
-                    # before applying it to quantization.
-                    scale_to_apply = convert_to_mxfp_scale(near_to_ideal_scale, round_up=False)
-                    if fns.allclose(scale_to_apply, result_scale):
-                        break
+                is_better = candidate_diffs < best_diffs
+                best_diffs = fns.where(is_better, candidate_diffs, best_diffs)
+                result_scale = fns.where(fns.unsqueeze(is_better, axis=-1), candidate_scale, result_scale)
+        else:
+            s = fns.unsqueeze(s, -2)
+            s, _ = reshape_weight_for_grouped_quantization(s, reduction_axis, group_size)
 
-                q_weights_ = float_quantize_dequantize_weight(
-                    weight,
-                    config,
-                    precomputed_scale=scale_to_apply,
-                )
-            else:
-                q_weights_ = integer_quantize_dequantize_weight(
-                    weight,
-                    config,
-                    precomputed_scale=scale_to_apply,
-                    precomputed_zero_point=zp,
-                )
+            # all weight in group has importance based on corresponding input activations
+            importance = fns.ones_like(weight)
+            importance = importance * s
 
-            q_outs = fns.matmul(fns.moveaxis(q_weights_, -2, -3), X)
+            target, zero_mask = get_target_zero_mask(compressed_weight, zp)
+            importance = fns.where(zero_mask, 0.0, importance)
 
-            ideal_scale_diffs = fns.mean((fp_outs - q_outs) ** 2, axis=-1)
-            ideal_scale_diffs = fns.moveaxis(ideal_scale_diffs, -1, -2)
-            if weight_penalty > 0.0:
-                ideal_scale_diffs += weight_penalty * fns.mean((q_weights_ - weight) ** 2, axis=-1)
+            # normalize importances for every group of weights to make sum of them equal to 1.0
+            denum = fns.sum(importance, axis=-1, keepdims=True)
+            importance = importance / (denum + eps)
 
-            is_better = ideal_scale_diffs < best_diffs
-            best_diffs = fns.where(is_better, ideal_scale_diffs, best_diffs)
+            scale_sign = scale / fns.abs(scale)
+            zero_scale = 0.001
+            zero_mask = zero_scale * zero_mask.astype(weight.dtype)
 
-            prev_result_scale = result_scale
-            result_scale = fns.where(fns.unsqueeze(is_better, axis=-1), scale_to_apply, result_scale)
-            if fns.allclose(prev_result_scale, result_scale):
-                break
+            # iterative rectification of initial scale
+            for i in range(initial_steps):
+                near_to_ideal_scale = estimate_scales(weight, target, zero_mask, importance)
+                near_to_ideal_scale = near_to_ideal_scale * scale_sign
+                near_to_ideal_scale = fns.where(fns.abs(near_to_ideal_scale) < eps, result_scale, near_to_ideal_scale)
 
-            if i < initial_steps - 1:
                 if not config.is_integer:
-                    compressed_weight = do_float_quantization(weight, config, precomputed_scale=result_scale)
+                    q_weights_ = float_quantize_dequantize_weight(
+                        weight,
+                        config,
+                        precomputed_scale=near_to_ideal_scale,
+                    )
+                else:
+                    q_weights_ = integer_quantize_dequantize_weight(
+                        weight,
+                        config,
+                        precomputed_scale=near_to_ideal_scale,
+                        precomputed_zero_point=zp,
+                    )
+
+                q_outs = fns.matmul(fns.moveaxis(q_weights_, -2, -3), X)
+
+                ideal_scale_diffs = fns.mean((fp_outs - q_outs) ** 2, axis=-1)
+                ideal_scale_diffs = fns.moveaxis(ideal_scale_diffs, -1, -2)
+                if weight_penalty > 0.0:
+                    ideal_scale_diffs += weight_penalty * fns.mean((q_weights_ - weight) ** 2, axis=-1)
+
+                is_better = ideal_scale_diffs < best_diffs
+                best_diffs = fns.where(is_better, ideal_scale_diffs, best_diffs)
+
+                prev_result_scale = result_scale
+                result_scale = fns.where(fns.unsqueeze(is_better, axis=-1), near_to_ideal_scale, result_scale)
+                if fns.allclose(prev_result_scale, result_scale):
+                    break
+
+                if i < initial_steps - 1:
+                    if not config.is_integer:
+                        compressed_weight = do_float_quantization(weight, config, precomputed_scale=result_scale)
+                    else:
+                        compressed_weight = do_integer_quantization(
+                            weight,
+                            config,
+                            precomputed_scale=result_scale,
+                            precomputed_zero_point=zp,
+                        )
+                    compressed_weight = compressed_weight.get_unscaled_tensor()
+                    target, zero_mask = get_target_zero_mask(compressed_weight, zp)
+                    zero_mask = zero_scale * zero_mask.astype(weight.dtype)
+
+            # iterative rectification of scale based on grid search
+            for scale_step in range(scale_steps):
+                factor = 1.0 - 0.05 * scale_step
+                scaled_scale = factor * scale
+
+                if not config.is_integer:
+                    compressed_weight = do_float_quantization(weight, config, precomputed_scale=scaled_scale)
                 else:
                     compressed_weight = do_integer_quantization(
                         weight,
                         config,
-                        precomputed_scale=result_scale,
+                        precomputed_scale=scaled_scale,
                         precomputed_zero_point=zp,
                     )
                 compressed_weight = compressed_weight.get_unscaled_tensor()
+
                 target, zero_mask = get_target_zero_mask(compressed_weight, zp)
                 zero_mask = zero_scale * zero_mask.astype(weight.dtype)
+                near_to_ideal_scale = estimate_scales(weight, target, zero_mask, importance)
+                near_to_ideal_scale = near_to_ideal_scale * scale_sign
+                near_to_ideal_scale = fns.where(fns.abs(near_to_ideal_scale) < eps, result_scale, near_to_ideal_scale)
 
-        # iterative rectification of scale based on grid search
-        factor_step = 0.05
-        if is_mxfp and scale_steps > 0:
-            # As scale for MXFP format is a power of two, it is useful to only try the original scale
-            # and then its half.
-            scale_steps = 2
-            factor_step = 0.5
-        for scale_step in range(scale_steps):
-            factor = 1.0 - factor_step * scale_step
-            scaled_scale = factor * scale
-            scale_to_apply = convert_to_mxfp_scale(scaled_scale) if is_mxfp else scaled_scale
+                if not config.is_integer:
+                    q_weights_ = float_quantize_dequantize_weight(weight, config, precomputed_scale=near_to_ideal_scale)
+                else:
+                    q_weights_ = integer_quantize_dequantize_weight(
+                        weight,
+                        config,
+                        precomputed_scale=near_to_ideal_scale,
+                        precomputed_zero_point=zp,
+                    )
 
-            if not config.is_integer:
-                compressed_weight = do_float_quantization(weight, config, precomputed_scale=scale_to_apply)
-            else:
-                compressed_weight = do_integer_quantization(
-                    weight,
-                    config,
-                    precomputed_scale=scale_to_apply,
-                    precomputed_zero_point=zp,
-                )
-            compressed_weight = compressed_weight.get_unscaled_tensor()
+                q_outs = fns.matmul(fns.moveaxis(q_weights_, -2, -3), X)
+                ideal_scale_diffs = fns.mean((fp_outs - q_outs) ** 2, axis=-1)
+                ideal_scale_diffs = fns.moveaxis(ideal_scale_diffs, -1, -2)
+                if weight_penalty > 0.0:
+                    ideal_scale_diffs += weight_penalty * fns.mean((q_weights_ - weight) ** 2, axis=-1)
 
-            target, zero_mask = get_target_zero_mask(compressed_weight, zp)
-            zero_mask = zero_scale * zero_mask.astype(weight.dtype)
-            near_to_ideal_scale = estimate_scales(weight, target, zero_mask, importance)
-            near_to_ideal_scale = near_to_ideal_scale * scale_sign
-            near_to_ideal_scale = fns.where(fns.abs(near_to_ideal_scale) < min_scale, result_scale, near_to_ideal_scale)
-
-            scale_to_apply = (
-                convert_to_mxfp_scale(near_to_ideal_scale, round_up=False) if is_mxfp else near_to_ideal_scale
-            )
-
-            if not config.is_integer:
-                q_weights_ = float_quantize_dequantize_weight(weight, config, precomputed_scale=scale_to_apply)
-            else:
-                q_weights_ = integer_quantize_dequantize_weight(
-                    weight,
-                    config,
-                    precomputed_scale=scale_to_apply,
-                    precomputed_zero_point=zp,
-                )
-
-            q_outs = fns.matmul(fns.moveaxis(q_weights_, -2, -3), X)
-            ideal_scale_diffs = fns.mean((fp_outs - q_outs) ** 2, axis=-1)
-            ideal_scale_diffs = fns.moveaxis(ideal_scale_diffs, -1, -2)
-            if weight_penalty > 0.0:
-                ideal_scale_diffs += weight_penalty * fns.mean((q_weights_ - weight) ** 2, axis=-1)
-
-            is_better = ideal_scale_diffs < best_diffs
-            best_diffs = fns.where(is_better, ideal_scale_diffs, best_diffs)
-            result_scale = fns.where(fns.unsqueeze(is_better, axis=-1), scale_to_apply, result_scale)
+                is_better = ideal_scale_diffs < best_diffs
+                best_diffs = fns.where(is_better, ideal_scale_diffs, best_diffs)
+                result_scale = fns.where(fns.unsqueeze(is_better, axis=-1), near_to_ideal_scale, result_scale)
 
         if config.group_size == -1:
             result_scale = fns.squeeze(result_scale, axis=-2)

@@ -648,20 +648,36 @@ def _build_float_quantization_model(
     else:
         # Compute scale
         scale = opset.reduce_max(opset.abs(weight), reduction_axes=reduction_axes, keep_dims=True)
-        # NOTE: adding machine epsilon to avoid division by zero
-        eps = np.finfo(np.float32).eps
-        scale = opset.select(opset.less(opset.abs(scale), eps), eps, scale)
+
+        # Fix (Issue 3 - NumPy vs OV scale parity on small/zero weights & E8M0 dynamic range down to 2^-127):
+        # Use min_scale = 2^-127 for MXFP (E8M0 min) and float32 eps for non-MXFP float modes.
+        # Apply the minimum-value select on absmax using `min_scale * max_val` BEFORE `divide_op`:
+        # this is mathematically equivalent to post-divide clamping (since min_scale is a power of two)
+        # while avoiding an OpenVINO CPU fusion bug when reduce_max feeds directly into non_convertable_divide_op.
+        is_mxfp = config.mode in [CompressWeightsMode.MXFP4, CompressWeightsMode.MXFP8_E4M3]
+        min_scale = np.float32(2.0**-127) if is_mxfp else np.finfo(np.float32).eps
+        max_val = np.float32(FP_MAX_VALUES[config.compression_dtype])
+        min_absmax = opset.constant(np.float32(min_scale * max_val), ov.Type.f32)
+        scale = opset.select(opset.less(opset.abs(scale), min_absmax), min_absmax, scale)
 
         if config.compression_dtype != TensorDataType.nf4:
-            scale = divide_op(scale, opset.constant(FP_MAX_VALUES[config.compression_dtype], ov.Type.f32))
+            scale = divide_op(scale, opset.constant(max_val, ov.Type.f32))
 
-        if config.mode in [CompressWeightsMode.MXFP4, CompressWeightsMode.MXFP8_E4M3]:
+        if is_mxfp:
+            # Fix (Issue 4 - exact float32 ceil(log2(scale)) in OV matching convert_to_mxfp_scale):
+            # Apply two-sided power-of-two checks (both overshoot and undershoot) to eliminate float32 log/div error.
             two = opset.constant(2.0, ov.Type.f32)
             one = opset.constant(1.0, ov.Type.f32)
+            scale = opset.clamp(scale, 2.0**-127, 2.0**127)
             log2_scale = opset.ceil(opset.log(scale) / opset.log(two))
             log2_scale = opset.select(
                 opset.greater_equal(opset.power(two, log2_scale - one), scale),
                 log2_scale - one,
+                log2_scale,
+            )
+            log2_scale = opset.select(
+                opset.less(opset.power(two, log2_scale), scale),
+                log2_scale + one,
                 log2_scale,
             )
             log2_scale = opset.clamp(log2_scale, -127.0, 127.0)
