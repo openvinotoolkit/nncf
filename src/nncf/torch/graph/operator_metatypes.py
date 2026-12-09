@@ -27,7 +27,6 @@ from nncf.common.hardware.opset import HWOpName
 ModuleAttributes = TypeVar("ModuleAttributes", bound=BaseLayerAttributes)
 
 PT_OPERATOR_METATYPES = OperatorMetatypeRegistry("operator_metatypes")
-FX_OPERATOR_METATYPES = OperatorMetatypeRegistry("operator_metatypes")
 
 
 class NamespaceTarget(Enum):
@@ -523,6 +522,16 @@ class PTMatMulMetatype(PTOperatorMetatype):
 
 
 @PT_OPERATOR_METATYPES.register()
+class PTGroupedMatMulMetatype(PTOperatorMetatype):
+    name = "GroupedMatMulOp"
+    module_to_function_names = {
+        NamespaceTarget.TORCH: ["_grouped_mm"],
+        NamespaceTarget.TORCH_NN_FUNCTIONAL: ["grouped_mm"],
+    }
+    weight_port_ids = [1]
+
+
+@PT_OPERATOR_METATYPES.register()
 class PTAddmmMetatype(PTOperatorMetatype):
     name = "MatMulOp"
     module_to_function_names = {NamespaceTarget.TORCH: ["addmm", "baddbmm"]}
@@ -621,6 +630,7 @@ class PTAdaptiveMaxPool3dMetatype(PTOperatorMetatype):
     module_to_function_names = {NamespaceTarget.TORCH_NN_FUNCTIONAL: ["adaptive_max_pool3d"]}
 
 
+@PT_OPERATOR_METATYPES.register()
 class PTMaxPool1dMetatype(PTOperatorMetatype):
     name = "MaxPool1DOp"
     module_to_function_names = {NamespaceTarget.TORCH_NN_FUNCTIONAL: ["max_pool1d"]}
@@ -777,7 +787,7 @@ class PTEmbeddingMetatype(PTOperatorMetatype):
     weight_port_ids = [1]
 
 
-@FX_OPERATOR_METATYPES.register()
+# Used for FX backend to represent ATEN PTEmbeddingMetatype
 class PTAtenEmbeddingMetatype(OperatorMetatype):
     name = "EmbeddingOp"
     module_to_function_names = {NamespaceTarget.ATEN: ["embedding"]}
@@ -794,7 +804,7 @@ class PTEmbeddingBagMetatype(PTOperatorMetatype):
     weight_port_ids = [1]
 
 
-@FX_OPERATOR_METATYPES.register()
+# Used for FX backend to represent ATEN PTEmbeddingBagMetatype
 class PTAtenEmbeddingBagMetatype(OperatorMetatype):
     name = "EmbeddingBagOp"
     module_to_function_names = {NamespaceTarget.ATEN: ["embedding_bag"]}
@@ -1041,7 +1051,7 @@ OPERATIONS_OUTPUT_HAS_NO_BATCH_AXIS = [
     PTAtenEmbeddingBagMetatype,
 ]
 
-MATMUL_METATYPES = [PTLinearMetatype, PTMatMulMetatype, PTAddmmMetatype]
+MATMUL_METATYPES = [PTLinearMetatype, PTMatMulMetatype, PTAddmmMetatype, PTGroupedMatMulMetatype]
 
 EMBEDDING_METATYPES = [PTEmbeddingMetatype, PTAtenEmbeddingMetatype]
 

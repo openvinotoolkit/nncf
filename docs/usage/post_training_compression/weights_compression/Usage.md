@@ -25,10 +25,11 @@ The Weights Compression algorithm is aimed at compressing the weights of the mod
 
 By default, the algorithm applies asymmetric 8-bit integer quantization (INT8_ASYM mode) to all weights. For symmetric quantization without zero point, the INT8_SYM mode is also available. Both modes typically preserve model accuracy while providing decent performance improvements.
 
-| Compression Mode | Element type | Scale type | Granularity              | Supported backends               | Description                |
-|------------------|--------------|------------|--------------------------|----------------------------------|----------------------------|
-| INT8_ASYM        | INT8         | FP16       | Per-channel              | OpenVINO, PyTorch, ONNX, TorchFX | [Asymmetric quantization](/docs/usage/Quantization.md#asymmetric-quantization) |
-| INT8_SYM         | INT8         | FP16       | Per-channel              | OpenVINO, PyTorch, ONNX, TorchFX | [Symmetric quantization](/docs/usage/Quantization.md#symmetric-quantization) |
+| Compression Mode    | Element type | Scale type | Granularity              | Supported backends               | Description                |
+|---------------------|--------------|------------|--------------------------|----------------------------------|----------------------------|
+| INT8_ASYM           | INT8         | FP16       | Per-channel              | OpenVINO, PyTorch, ONNX, TorchFX | [Asymmetric quantization](/docs/usage/Quantization.md#asymmetric-quantization) |
+| INT8_SYM            | INT8         | FP16       | Per-channel              | OpenVINO, PyTorch, ONNX, TorchFX | [Symmetric quantization](/docs/usage/Quantization.md#symmetric-quantization) |
+| INT8_ASYM, INT8_SYM | INT8         | FP16       | Group-wise               | OpenVINO                         | Only for weights with a single reduction axis, other per-channel |
 
 #### Mixed precision modes
 
@@ -84,6 +85,14 @@ from nncf import compress_weights, CompressWeightsMode
 compressed_model = compress_weights(model, mode=CompressWeightsMode.INT8_SYM)  # model is openvino.Model object
 ```
 
+- Compress weights symmetrically to 8-bit integer data type with one scale per group of 32 weights (OpenVINO backend).
+
+```python
+from nncf import compress_weights, CompressWeightsMode
+
+compressed_model = compress_weights(model, mode=CompressWeightsMode.INT8_SYM, group_size=32)
+```
+
 - Compress weights symmetrically to 4-bit integer data type with group size = 128, except embeddings, convolutions and last linear layers - they are compressed asymmetrically to 8-bit integer data type.
 
 ```python
@@ -116,6 +125,45 @@ compressed_model = compress_weights(
     model, mode=CompressWeightsMode.INT4_ASYM, group_size=64, ratio=0.9
 )  # model is openvino.Model object
 ```
+
+#### Custom precision for specific layers
+
+- The `scoped_configs` parameter assigns a compression configuration (`mode`, `group_size`) to certain layers
+  explicitly. A typical use case is a Mixture-of-Experts model, where the experts are compressed to 4 bits, while the router layers are kept in 8 bits to preserve accuracy. See [the scoped config](/docs/usage/ScopedConfig.md) documentation for more details.
+
+```python
+import nncf
+from nncf import compress_weights, CompressWeightsMode, ScopedConfig
+
+compressed_model = compress_weights(
+    model,  # model is openvino.Model object
+    mode=CompressWeightsMode.INT4_SYM,
+    group_size=64,
+    ratio=1.0,
+    scoped_configs=[
+        ScopedConfig(
+            patterns=[".*self_attn.*", ".*router.*"],
+            mode=CompressWeightsMode.INT8_ASYM,
+            group_size=-1,
+        ),
+        ScopedConfig(
+            patterns=[".*mul.*"],
+            mode=CompressWeightsMode.INT4_ASYM,
+            group_size=128,
+        ),
+    ],
+)
+```
+
+- Each `nncf.ScopedConfig` selects layers by the same rules as [the ignored scope](/docs/usage/IgnoredScope.md):
+  node `names`, regular expression `patterns`, operation `types` and `subgraphs`.
+
+- How the config of a layer is selected:
+  1. **Scoped configs** - a matched layer gets the config of the scoped config. If several match, the **last** one
+     in the list wins.
+  2. **Ignored scope** - layers in the `ignored_scope` are not compressed, unless a scoped config matches them in which case scoped config takes precedence.
+  3. **All Other Layers** - gets the config from the main API (`mode`, `group_size`, `ratio`, `backup_mode`,
+     `all_layers`). The mixed precision `ratio` is counted only over layers who are not defined in `scoped_configs` or `ignored_scope`.
 
 #### Data-aware methods
 

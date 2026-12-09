@@ -1,5 +1,5 @@
 # Openvino
-openvino==2026.4.1
+openvino==2026.5.0
 
 # Pytorch
 torch==2.14.0
@@ -7,7 +7,7 @@ torchvision==0.29.0
 torchao==0.18.0
 
 # ONNX
-onnx==1.22.0
+onnx==1.23.0
 onnx-ir==1.0.0
 onnxruntime==1.24.3
 onnxscript==0.7.1
@@ -22,7 +22,8 @@ pytest-forked==1.6.0
 pytest-split==0.11.0
 
 datasets==5.1.0
-matplotlib==3.11.2
-pandas==3.0.6
-fastprogress==1.0.5
 fastcore==1.11.5
+fastprogress==1.0.5
+matplotlib==3.10.9; python_version < "3.12"
+matplotlib==3.11.2; python_version >= "3.12"
+pandas==3.1.2
