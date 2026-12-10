@@ -325,9 +325,6 @@ class OVWeightCompressionAlgoBackend(WeightCompressionAlgoBackend):
         compression_dtype = DTYPE_MAP[compression_config.compression_dtype]
 
         is_mxfp = compression_config.mode in [CompressWeightsMode.MXFP4, CompressWeightsMode.MXFP8_E4M3]
-        # Fix (Issue 2 - E8M0 dynamic range truncation via f16 in OpenVINO IR):
-        # E8M0 scales span 2^-127..2^127 (OCP MX v1.0 Sec. 5.1 & 5.4.1), whereas f16 underflows <= 2^-25 to 0
-        # and overflows >= 2^16 to +Inf. Decompress MXFP weights and E8M0 scales in f32 to preserve full range.
         decompression_dtype = ov.Type.f32 if is_mxfp else ov.Type.f16
 
         scale_dtype = ov.Type.f16
@@ -439,7 +436,6 @@ class OVWeightCompressionAlgoBackend(WeightCompressionAlgoBackend):
             #   2. To indicate that it is allowed for the compressed constant to be returned as int4/uint4 if needed
             weight = Tensor(get_const_value_as_ov_tensor(const_node))
 
-            # Fix (Issue 2 - match MXFP f32 decompression dtype when deciding whether to insert trailing Convert):
             is_mxfp = wc_params.compression_config.mode in [
                 CompressWeightsMode.MXFP4,
                 CompressWeightsMode.MXFP8_E4M3,

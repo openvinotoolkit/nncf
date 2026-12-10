@@ -1201,10 +1201,6 @@ class WeightCompression(Algorithm):
                         raise nncf.UnsupportedModelError(msg)
 
                     wc_config = self._get_backup_config(weight_dtype)
-                    # Fix (Issue 7 - multi-axis weights like Convolutions crashing under group-wise backup modes
-                    # such as default backup_mode=MXFP8_E4M3 with group_size=32):
-                    # Group-wise quantization requires a single reduction axis; fixed-group-size modes cannot fall back
-                    # to per-channel (-1), so keep multi-axis weights in original precision (None).
                     if wc_config is not None and wc_config.group_size != -1 and len(reduction_axes) != 1:
                         if wc_config.mode in FIXED_GROUP_SIZE_MODES:
                             nncf_logger.warning(
@@ -1240,9 +1236,6 @@ class WeightCompression(Algorithm):
                 if len(weight_param.reduction_axes) != 1:
                     group_size_values[weight_param.weight_name] = -1
         if self._group_size_fallback_mode == GroupSizeFallbackMode.IGNORE:
-            # Fix (Issue 7 - GroupSizeFallbackMode.IGNORE missing group-wise backup layers such as MXFP8_E4M3):
-            # Include non-ratio-defining backup layers whose backup config has group_size != -1 so layers like
-            # lm_head/embeddings with non-divisible channel sizes are also ignored instead of failing validation.
             ignore_group_sizes = dict(group_size_values)
             for wp in all_weight_params:
                 if wp.weight_name not in ignore_group_sizes and wp.compression_config is not None:

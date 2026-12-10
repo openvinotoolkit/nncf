@@ -93,9 +93,6 @@ def convert_to_mxfp_scale(scale: Tensor, round_up: bool = True) -> Tensor:
         nearest power of two (`round` in log2 domain), which is suited for rectifying estimated scales.
     :return: Scale tensor in E8M0 format.
     """
-    # Fix (Issue 4 - float32 log2 precision loss breaking ceil/round):
-    # Compute log2 in float64 so exact powers of two and adjacent float32 values (e.g., nextafter(2^k, +inf))
-    # round accurately without losing mantissa precision, then cast back to the original dtype.
     orig_dtype = scale.dtype
     scale = fns.clip(fns.abs(scale), 2.0**-127, 2.0**127)
     log2_scale = fns.log2(scale.astype(TensorDataType.float64))
@@ -135,9 +132,6 @@ def calculate_float_quantization_params(
         scale = scale / max_val
 
     if config.mode in [CompressWeightsMode.MXFP4, CompressWeightsMode.MXFP8_E4M3]:
-        # Fix (Issue 3 - MXFP minimum scale / NumPy-OV parity):
-        # E8M0 supports scales down to 2^-127; avoid clamping MXFP scales to float32 eps (2^-23)
-        # so small-magnitude weight groups retain precision and match the optimized OV path.
         scale = convert_to_mxfp_scale(scale)
     else:
         # NOTE: adding machine epsilon to avoid division by zero
@@ -594,14 +588,9 @@ def _calculate_float_quantized_weight(norm_weight: Tensor, compression_dtype: Te
     assert compression_dtype in [TensorDataType.f8e4m3, TensorDataType.f4e2m1, TensorDataType.nf4]
 
     if compression_dtype == TensorDataType.f8e4m3:
-        # Fix (Issue 1 - failing test_f8e4m3_quantization_edge_cases / OVF parity with OpenVINO):
-        # Saturation clamping to [-448, 448] is performed upstream in _do_float_quantization_single_scale;
-        # keep _calculate_float_quantized_weight unclamped so it matches OpenVINO Convert(f32 -> f8e4m3) OVF semantics.
         return fp32_to_fp8e4m3(norm_weight)
 
     if compression_dtype == TensorDataType.f4e2m1:
-        # Fix (Issue 5 - OCP MX v1.0 Sec. 5.3.3 saturation for -inf in FP4 E2M1):
-        # Clip before tie-breaking so -inf does not yield (inf == inf) and erroneously round to -4.0 instead of -6.0.
         max_val = FP_MAX_VALUES[TensorDataType.f4e2m1]
         norm_weight = fns.clip(norm_weight, -max_val, max_val)
 
