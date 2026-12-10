@@ -279,8 +279,11 @@ def check_fp(op: ov.Node, mode: CompressWeightsMode, group_size: int = 3):
     reshape_node = get_next_node(mul_node)
     assert reshape_node.get_type_name() == "Reshape"
 
-    convert_node = get_next_node(reshape_node)
-    assert convert_node.get_type_name() == "Convert"
+    if mode in (CompressWeightsMode.MXFP4, CompressWeightsMode.MXFP8_E4M3):
+        assert mul_node.get_element_type() == ov.Type.f32
+    else:
+        convert_node = get_next_node(reshape_node)
+        assert convert_node.get_type_name() == "Convert"
 
     return stats
 
@@ -939,8 +942,32 @@ class TestUnsupportedParams:
         ),
     )
     def test_raise_error_with_unsupported_algo(self, algo, mode):
+        if algo == "scale_estimation" and mode in (CompressWeightsMode.MXFP4, CompressWeightsMode.MXFP8_E4M3):
+            pytest.skip("Scale estimation is supported for MXFP4 and MXFP8_E4M3.")
         with pytest.raises(nncf.ParameterNotSupportedError):
             compress_weights(ov.Model([], []), dataset="anything", mode=mode, **{algo: True})
+
+    def test_raise_error_with_mxfp_scale_estimation_combined_with_other_algo(self, mode):
+        if mode == CompressWeightsMode.NVFP4:
+            pytest.skip("Covered by test_raise_error_with_unsupported_algo.")
+        for other_algo in ("lora_correction", "awq", "gptq"):
+            with pytest.raises(nncf.ParameterNotSupportedError):
+                compress_weights(
+                    ov.Model([], []), dataset="anything", mode=mode, scale_estimation=True, **{other_algo: True}
+                )
+
+    def test_raise_error_with_mxfp_backup_mode_and_unsupported_algo(self, mode) -> None:
+        if mode != CompressWeightsMode.MXFP8_E4M3:
+            pytest.skip("Covered by MXFP8_E4M3 case.")
+        for algo in ("lora_correction", "awq", "gptq"):
+            with pytest.raises(nncf.ParameterNotSupportedError):
+                compress_weights(
+                    ov.Model([], []),
+                    dataset="anything",
+                    mode=CompressWeightsMode.INT4_SYM,
+                    backup_mode=BackupMode.MXFP8_E4M3,
+                    **{algo: True},
+                )
 
     def test_raise_error_with_unsupported_group_size(self, mode):
         with pytest.raises(nncf.ValidationError):
@@ -1351,6 +1378,295 @@ def test_mixed_precision_mxfp(sensitivity_metric, all_layers, ratio, ref_ids, mo
     }
     ref_e8m0_nodes = {f"weights_{i}/scale" for i in ref_ids}
     assert ref_e8m0_nodes == names_e8m0
+
+
+@pytest.mark.parametrize("mode", [CompressWeightsMode.MXFP8_E4M3, CompressWeightsMode.MXFP4])
+@pytest.mark.parametrize("initial_steps, scale_steps", [(5, 0), (0, 10), (5, 10)])
+@pytest.mark.parametrize("optimized_mxfp_se", ["0", "1"], ids=["default_se", "optimized_se"])
+def test_mxfp_scale_estimation(
+    mode: CompressWeightsMode, initial_steps: int, scale_steps: int, optimized_mxfp_se: str
+) -> None:
+    rng = np.random.default_rng(42)
+    # 2 groups of 32 channels (64 input channels):
+    # - Group 0 has small weights on active channels and one large outlier on a near-zero activation channel,
+    #   so halving the E8M0 scale in scale_steps clips the unimportant outlier and improves subnormal precision.
+    # - Group 1 has all-zero calibration activations to test the zero-importance guard.
+    weight_data = np.zeros((4, 64), dtype=np.float32)
+    if mode == CompressWeightsMode.MXFP8_E4M3:
+        weight_data[:, :31] = rng.uniform(-0.015, 0.015, size=(4, 31)).astype(np.float32)
+        weight_data[:, 31] = 350.0
+    else:
+        weight_data[:, :31] = rng.uniform(-0.45, 0.45, size=(4, 31)).astype(np.float32)
+        weight_data[:, 31] = 5.0
+    weight_data[:, 32:] = rng.uniform(-1.0, 1.0, size=(4, 32)).astype(np.float32)
+
+    def create_model() -> ov.Model:
+        inp = opset.parameter([1, 4, 64], dtype=ov.Type.f32)
+        w_const = opset.constant(weight_data.copy(), dtype=ov.Type.f32)
+        mm = opset.matmul(inp, w_const, transpose_a=False, transpose_b=True)
+        return ov.Model([opset.result(mm)], [inp])
+
+    samples = []
+    for _ in range(3):
+        act = np.zeros((1, 4, 64), dtype=np.float32)
+        act[:, :, :31] = rng.uniform(1.0, 2.0, size=(1, 4, 31)).astype(np.float32)
+        act[:, :, 31] = 1e-5
+        samples.append([act])
+
+    fp_model = ov.compile_model(create_model(), "CPU")
+    fp_out = fp_model(samples[0])[0]
+
+    baseline_model = compress_weights(create_model(), mode=mode, group_size=32, all_layers=True)
+    baseline_out = ov.compile_model(baseline_model, "CPU")(samples[0])[0]
+    baseline_mse = float(np.mean((fp_out - baseline_out) ** 2))
+
+    outputs_by_opt: dict[bool, np.ndarray] = {}
+    with set_env_variable("NNCF_OPTIMIZED_MXFP_SCALE_ESTIMATION", optimized_mxfp_se):
+        for use_optimized in (False, True):
+            with patch(
+                "nncf.quantization.algorithms.weight_compression.weight_lowering._can_run_optimized",
+                return_value=use_optimized,
+            ):
+                compressed_model = compress_weights(
+                    create_model(),
+                    mode=mode,
+                    group_size=32,
+                    all_layers=True,
+                    scale_estimation=True,
+                    dataset=Dataset(samples),
+                    subset_size=3,
+                    advanced_parameters=AdvancedCompressionParameters(
+                        scale_estimation_params=nncf.AdvancedScaleEstimationParameters(
+                            subset_size=3,
+                            initial_steps=initial_steps,
+                            scale_steps=scale_steps,
+                        )
+                    ),
+                )
+            se_out = ov.compile_model(compressed_model, "CPU")(samples[0])[0]
+            assert not np.any(np.isnan(se_out))
+            outputs_by_opt[use_optimized] = se_out
+
+            se_mse = float(np.mean((fp_out - se_out) ** 2))
+            if scale_steps > 0:
+                assert se_mse < baseline_mse
+            else:
+                assert se_mse <= baseline_mse
+
+    np.testing.assert_allclose(outputs_by_opt[False], outputs_by_opt[True], atol=0, rtol=0)
+
+
+def test_mxfp_scale_estimation_optimized_underflow_and_small_scale() -> None:
+    """
+    Verifies the NNCF_OPTIMIZED_MXFP_SCALE_ESTIMATION branch recovers active channels that underflow
+    to zero at baseline scale, handles small E8M0 scales (<= 2^-26), and caps scale reduction to 0.5 * scale.
+    """
+    weight_data = np.zeros((4, 64), dtype=np.float32)
+    weight_data[:, :31] = 0.2
+    weight_data[:, 31] = 5.0
+    weight_data[:, 32:63] = np.float32(0.2 * 2.0**-26)
+    weight_data[:, 63] = np.float32(5.0 * 2.0**-26)
+
+    def create_model() -> ov.Model:
+        inp = opset.parameter([1, 4, 64], dtype=ov.Type.f32)
+        w_const = opset.constant(weight_data.copy(), dtype=ov.Type.f32)
+        mm = opset.matmul(inp, w_const, transpose_a=False, transpose_b=True)
+        return ov.Model([opset.result(mm)], [inp])
+
+    act = np.ones((1, 4, 64), dtype=np.float32)
+    act[:, :, 31] = 1e-5
+    act[:, :, 63] = 1e-5
+    samples = [[act], [act * 1.1]]
+
+    fp_out = ov.compile_model(create_model(), "CPU")(samples[0])[0]
+    baseline_model = compress_weights(create_model(), mode=CompressWeightsMode.MXFP4, group_size=32, all_layers=True)
+    baseline_out = ov.compile_model(baseline_model, "CPU")(samples[0])[0]
+    baseline_mse = float(np.mean((fp_out - baseline_out) ** 2))
+
+    with set_env_variable("NNCF_OPTIMIZED_MXFP_SCALE_ESTIMATION", "1"):
+        se_model = compress_weights(
+            create_model(),
+            mode=CompressWeightsMode.MXFP4,
+            group_size=32,
+            all_layers=True,
+            scale_estimation=True,
+            dataset=Dataset(samples),
+            subset_size=2,
+            advanced_parameters=AdvancedCompressionParameters(
+                scale_estimation_params=nncf.AdvancedScaleEstimationParameters(
+                    subset_size=2,
+                    initial_steps=0,
+                    scale_steps=5,
+                )
+            ),
+        )
+    se_out = ov.compile_model(se_model, "CPU")(samples[0])[0]
+    se_mse = float(np.mean((fp_out - se_out) ** 2))
+    assert se_mse < baseline_mse * 0.1
+
+    scale_ops = [op for op in se_model.get_ordered_ops() if op.get_element_type() == ov.Type.f8e8m0]
+    assert len(scale_ops) == 1
+    scales = Tensor(scale_ops[0].get_tensor_view()).as_numpy_tensor().data.reshape(4, 2)
+    assert np.all(scales[:, 0] == 0.5)
+    assert np.all(scales[:, 1] == 2.0**-27)
+
+
+def test_mxfp_scale_estimation_small_scale() -> None:
+    """
+    Verifies MXFP ScaleEstimation works accurately for small E8M0 scales (<= 2^-26) without
+    premature convergence from floating-point absolute tolerance, and matches between NumPy and OV paths.
+    """
+    rng = np.random.default_rng(42)
+    scale_factor = np.float32(2.0**-26)
+    weight_data = np.zeros((4, 32), dtype=np.float32)
+    weight_data[:, :31] = np.float32(0.30) * scale_factor
+    weight_data[:, 31] = np.float32(5.0) * scale_factor
+
+    def create_model() -> ov.Model:
+        inp = opset.parameter([1, 4, 32], dtype=ov.Type.f32)
+        w_const = opset.constant(weight_data.copy(), dtype=ov.Type.f32)
+        mm = opset.matmul(inp, w_const, transpose_a=False, transpose_b=True)
+        return ov.Model([opset.result(mm)], [inp])
+
+    samples = []
+    for _ in range(3):
+        act = np.zeros((1, 4, 32), dtype=np.float32)
+        act[:, :, :31] = rng.uniform(1.0, 2.0, size=(1, 4, 31)).astype(np.float32)
+        act[:, :, 31] = 1e-5
+        samples.append([act])
+
+    fp_out = ov.compile_model(create_model(), "CPU")(samples[0])[0]
+    baseline_model = compress_weights(create_model(), mode=CompressWeightsMode.MXFP4, group_size=32, all_layers=True)
+    baseline_out = ov.compile_model(baseline_model, "CPU")(samples[0])[0]
+    baseline_mse = float(np.mean((fp_out - baseline_out) ** 2))
+
+    outputs_by_opt: dict[bool, np.ndarray] = {}
+    for use_optimized in (False, True):
+        with patch(
+            "nncf.quantization.algorithms.weight_compression.weight_lowering._can_run_optimized",
+            return_value=use_optimized,
+        ):
+            se_model = compress_weights(
+                create_model(),
+                mode=CompressWeightsMode.MXFP4,
+                group_size=32,
+                all_layers=True,
+                scale_estimation=True,
+                dataset=Dataset(samples),
+                subset_size=3,
+                advanced_parameters=AdvancedCompressionParameters(
+                    scale_estimation_params=nncf.AdvancedScaleEstimationParameters(
+                        subset_size=3,
+                        initial_steps=5,
+                        scale_steps=0,
+                    )
+                ),
+            )
+        se_out = ov.compile_model(se_model, "CPU")(samples[0])[0]
+        assert np.all(np.isfinite(se_out))
+        outputs_by_opt[use_optimized] = se_out
+
+        se_mse = float(np.mean((fp_out - se_out) ** 2))
+        assert se_mse < baseline_mse
+
+        scale_ops = [op for op in se_model.get_ordered_ops() if op.get_element_type() == ov.Type.f8e8m0]
+        assert len(scale_ops) == 1
+        scales = Tensor(scale_ops[0].get_tensor_view()).as_numpy_tensor().data.reshape(-1)
+        assert np.all(scales == 2.0**-27)
+
+    np.testing.assert_allclose(outputs_by_opt[False], outputs_by_opt[True], atol=0, rtol=0)
+
+
+@pytest.mark.parametrize("mode", [CompressWeightsMode.MXFP4, CompressWeightsMode.MXFP8_E4M3])
+@pytest.mark.parametrize("weight_val", [1e-5, 5e5], ids=["small_e8m0_scale", "large_e8m0_scale"])
+def test_mxfp_e8m0_dynamic_range_and_ov_numpy_parity(mode: CompressWeightsMode, weight_val: float) -> None:
+    """
+    Verifies E8M0 scales outside fp16 range (<= 2^-25 or >= 2^16) remain accurate in OV IR
+    and that NumPy and optimized OV quantization paths produce identical scales and outputs.
+    """
+    weight_data = np.full((4, 32), weight_val, dtype=np.float32)
+    weight_data[0, 0] = 0.0
+
+    def create_model() -> ov.Model:
+        inp = opset.parameter([1, 1, 32], dtype=ov.Type.f32)
+        w_const = opset.constant(weight_data.copy(), dtype=ov.Type.f32)
+        mm = opset.matmul(inp, w_const, transpose_a=False, transpose_b=True)
+        return ov.Model([opset.result(mm)], [inp])
+
+    x = np.ones((1, 1, 32), dtype=np.float32)
+    fp_out = ov.compile_model(create_model(), "CPU")([x])[0]
+
+    outputs_by_opt: dict[bool, np.ndarray] = {}
+    for use_optimized in (False, True):
+        with patch(
+            "nncf.quantization.algorithms.weight_compression.weight_lowering._can_run_optimized",
+            return_value=use_optimized,
+        ):
+            cm = compress_weights(create_model(), mode=mode, all_layers=True)
+            out = ov.compile_model(cm, "CPU")([x])[0]
+        assert np.all(np.isfinite(out))
+        assert np.allclose(out, fp_out, rtol=0.35)
+        outputs_by_opt[use_optimized] = out
+
+    np.testing.assert_allclose(outputs_by_opt[False], outputs_by_opt[True], atol=0, rtol=0)
+
+
+def test_mxfp_scale_exact_ceil_nextafter_parity() -> None:
+    """
+    Verifies ceil(log2(scale)) is exact for float32 values adjacent to powers of two and matches between NumPy and OV.
+    """
+    exps = np.arange(-20, 118, dtype=np.int32)
+    for mode, max_val in ((CompressWeightsMode.MXFP4, 6.0), (CompressWeightsMode.MXFP8_E4M3, 448.0)):
+        cfg = WeightCompressionConfig(mode=mode, group_size=32)
+        exact = np.repeat((max_val * (2.0 ** exps.astype(np.float64))).astype(np.float32)[:, None], 32, axis=1)
+        next_up = np.nextafter(exact, np.float32(np.inf))
+        raw_scale = next_up[:, 0] / np.float32(max_val)
+
+        with patch(
+            "nncf.quantization.algorithms.weight_compression.weight_lowering._can_run_optimized",
+            return_value=False,
+        ):
+            s_np = do_float_quantization(Tensor(next_up), cfg, reduction_axes=1).scale.data.reshape(-1)
+        with patch(
+            "nncf.quantization.algorithms.weight_compression.weight_lowering._can_run_optimized",
+            return_value=True,
+        ):
+            s_ov = do_float_quantization(Tensor(next_up), cfg, reduction_axes=1).scale.data.reshape(-1)
+
+        np.testing.assert_allclose(s_np, s_ov, atol=0, rtol=0)
+        assert np.all(s_np >= raw_scale)
+
+
+def test_mxfp_conv_and_ignore_fallback_with_backup_layer() -> None:
+    """
+    Verifies multi-axis weights (e.g. Convolutions) and non-divisible backup layers under
+    GroupSizeFallbackMode.IGNORE are kept in original precision when using default backup_mode=MXFP8_E4M3.
+    """
+    inp = opset.parameter([1, 32, 4, 4], dtype=ov.Type.f32)
+    conv_w = opset.constant(np.ones((32, 32, 3, 3), dtype=np.float32), name="conv_w")
+    conv = opset.convolution(inp, conv_w, strides=[1, 1], pads_begin=[0, 0], pads_end=[0, 0], dilations=[1, 1])
+    flat = opset.reshape(conv, [1, -1, 32], special_zero=False)
+    mm1_w = opset.constant(np.ones((48, 32), dtype=np.float32), name="mm1_w")
+    mm1 = opset.matmul(flat, mm1_w, transpose_a=False, transpose_b=True)
+    # Last MatMul (backup layer) has hidden_dim=48 (not divisible by 32).
+    mm2_w = opset.constant(np.ones((16, 48), dtype=np.float32), name="mm2_w")
+    mm2 = opset.matmul(mm1, mm2_w, transpose_a=False, transpose_b=True)
+    model = ov.Model([opset.result(mm2)], [inp])
+
+    compressed_model = compress_weights(
+        model,
+        mode=CompressWeightsMode.MXFP4,
+        all_layers=False,
+        advanced_parameters=AdvancedCompressionParameters(group_size_fallback_mode=GroupSizeFallbackMode.IGNORE),
+    )
+    const_types = {
+        op.get_friendly_name(): op.get_element_type()
+        for op in compressed_model.get_ordered_ops()
+        if op.get_type_name() == "Constant"
+    }
+    assert const_types["mm1_w"] == ov.Type.f4e2m1
+    assert const_types["conv_w"] == ov.Type.f32
+    assert const_types["mm2_w"] == ov.Type.f32
 
 
 @pytest.mark.parametrize(
@@ -2252,6 +2568,8 @@ def test_nf4_quantization_mid_quant(weight, scale):
     [
         (-7.0, -6.0, "Lower than quantile range"),
         (7.0, 6.0, "Higher than quantile range"),
+        (-np.inf, -6.0, "Negative inf should saturate to -6.0 (OCP MX v1.0 Sec. 5.3.3)"),
+        (np.inf, 6.0, "Positive inf should saturate to +6.0 (OCP MX v1.0 Sec. 5.3.3)"),
         (-5.0, -4.0, "Should pick nearest EVEN index (index 2: -4.0)"),
         (-3.5, -4.0, "Should pick nearest EVEN index (index 2: -4.0)"),
         (1.75, 2.0, "Should pick nearest EVEN index (index 12: 2.0)"),
@@ -2272,6 +2590,8 @@ def test_mxfp4_quantization_edge_cases(input_val, expected_val, description):
     assert result.data[0] == expected_val, (
         f"{description}: Expected {expected_val}, got {result.data[0]} for input value {input_val}"
     )
+    if expected_val == 0.0 and not np.signbit(input_val):
+        assert not np.signbit(result.data[0])
 
 
 @pytest.mark.parametrize(
