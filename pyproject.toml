@@ -63,7 +63,9 @@ version = { attr = "custom_version.version" }
 
 [tool.setuptools.packages.find]
 where = ["src"]
-namespaces = false
+namespaces = true
+include = ["nncf*"]
+exclude = ["*.__pycache__"]
 
 [tool.md_dead_link_check]
 exclude_files = ["ReleaseNotes.md"]
