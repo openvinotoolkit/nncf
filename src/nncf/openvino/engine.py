@@ -10,6 +10,7 @@
 # limitations under the License.
 
 
+import os
 from typing import Any
 
 import numpy as np
@@ -20,6 +21,33 @@ from openvino.properties.hint import inference_precision
 from nncf.common.engine import Engine
 from nncf.definitions import NNCF_DATASET_RESET_STATE_KEY
 from nncf.openvino.graph.model_utils import model_has_state
+
+DEVICE_ENV_VARIABLE = "NNCF_OV_CALIBRATION_DEVICE"
+DEFAULT_DEVICE = "CPU"
+
+_device: str | None = None
+
+
+def set_calibration_device(device: str | None) -> None:
+    """
+    Sets the OpenVINO device used to infer models during calibration.
+    Takes precedence over the `NNCF_OV_CALIBRATION_DEVICE` environment variable.
+
+    :param device: OpenVINO device name (e.g. "CPU", "GPU", "GPU.0", "AUTO:GPU,CPU").
+        None resets the device to the default behavior.
+    """
+    global _device
+    _device = device
+
+
+def get_calibration_device() -> str:
+    """
+    Returns the OpenVINO device used to infer models during calibration.
+    Priority: `set_calibration_device()`, the `NNCF_OV_CALIBRATION_DEVICE` environment variable, "CPU".
+
+    :return: OpenVINO device name.
+    """
+    return _device or os.environ.get(DEVICE_ENV_VARIABLE) or DEFAULT_DEVICE
 
 
 class OVCompiledModelEngine(Engine):
@@ -84,7 +112,7 @@ class OVNativeEngine(Engine):
             config = {inference_precision: Type.f32}
         ie = ov.Core()
         stateful = model_has_state(model)
-        compiled_model = ie.compile_model(model, device_name="CPU", config=config)
+        compiled_model = ie.compile_model(model, device_name=get_calibration_device(), config=config)
         self.engine = OVCompiledModelEngine(compiled_model, stateful)
 
     def infer(self, input_data: Any) -> dict[str, np.ndarray[Any, Any]]:
