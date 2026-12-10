@@ -590,10 +590,6 @@ def _calculate_float_quantized_weight(norm_weight: Tensor, compression_dtype: Te
     if compression_dtype == TensorDataType.f8e4m3:
         return fp32_to_fp8e4m3(norm_weight)
 
-    if compression_dtype == TensorDataType.f4e2m1:
-        max_val = FP_MAX_VALUES[TensorDataType.f4e2m1]
-        norm_weight = fns.clip(norm_weight, -max_val, max_val)
-
     is_nf4 = compression_dtype == TensorDataType.nf4
     quantiles_np = NF4_QUANTILES if is_nf4 else F4E2M1_QUANTILES
     quantile_centers_np = CENTER_OF_NF4_QUANTILES if is_nf4 else CENTER_OF_F4E2M1_QUANTILES
@@ -606,7 +602,9 @@ def _calculate_float_quantized_weight(norm_weight: Tensor, compression_dtype: Te
         shifted_indexes = fns.clip(indexes + 1, 0, quantiles.size - 1)
         dist_left = fns.abs(norm_weight - quantiles[indexes])
         dist_right = fns.abs(norm_weight - quantiles[shifted_indexes])
-        choose_right = (dist_right < dist_left) | ((dist_left == dist_right) & ((shifted_indexes + 1) % 2 == 0))
+        choose_right = (dist_right < dist_left) | (
+            (dist_left == dist_right) & (norm_weight > quantiles[indexes]) & ((shifted_indexes + 1) % 2 == 0)
+        )
         indexes = fns.where(choose_right, shifted_indexes, indexes)
 
     quantized_weight = quantiles[indexes]
