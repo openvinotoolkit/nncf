@@ -1382,7 +1382,10 @@ def test_mixed_precision_mxfp(sensitivity_metric, all_layers, ratio, ref_ids, mo
 
 @pytest.mark.parametrize("mode", [CompressWeightsMode.MXFP8_E4M3, CompressWeightsMode.MXFP4])
 @pytest.mark.parametrize("initial_steps, scale_steps", [(5, 0), (0, 10), (5, 10)])
-def test_mxfp_scale_estimation(mode: CompressWeightsMode, initial_steps: int, scale_steps: int) -> None:
+@pytest.mark.parametrize("optimized_mxfp_se", ["0", "1"], ids=["default_se", "optimized_se"])
+def test_mxfp_scale_estimation(
+    mode: CompressWeightsMode, initial_steps: int, scale_steps: int, optimized_mxfp_se: str
+) -> None:
     rng = np.random.default_rng(42)
     # 2 groups of 32 channels (64 input channels):
     # - Group 0 has small weights on active channels and one large outlier on a near-zero activation channel,
@@ -1418,38 +1421,94 @@ def test_mxfp_scale_estimation(mode: CompressWeightsMode, initial_steps: int, sc
     baseline_mse = float(np.mean((fp_out - baseline_out) ** 2))
 
     outputs_by_opt: dict[bool, np.ndarray] = {}
-    for use_optimized in (False, True):
-        with patch(
-            "nncf.quantization.algorithms.weight_compression.weight_lowering._can_run_optimized",
-            return_value=use_optimized,
-        ):
-            compressed_model = compress_weights(
-                create_model(),
-                mode=mode,
-                group_size=32,
-                all_layers=True,
-                scale_estimation=True,
-                dataset=Dataset(samples),
-                subset_size=3,
-                advanced_parameters=AdvancedCompressionParameters(
-                    scale_estimation_params=nncf.AdvancedScaleEstimationParameters(
-                        subset_size=3,
-                        initial_steps=initial_steps,
-                        scale_steps=scale_steps,
-                    )
-                ),
-            )
-        se_out = ov.compile_model(compressed_model, "CPU")(samples[0])[0]
-        assert not np.any(np.isnan(se_out))
-        outputs_by_opt[use_optimized] = se_out
+    with set_env_variable("NNCF_OPTIMIZED_MXFP_SCALE_ESTIMATION", optimized_mxfp_se):
+        for use_optimized in (False, True):
+            with patch(
+                "nncf.quantization.algorithms.weight_compression.weight_lowering._can_run_optimized",
+                return_value=use_optimized,
+            ):
+                compressed_model = compress_weights(
+                    create_model(),
+                    mode=mode,
+                    group_size=32,
+                    all_layers=True,
+                    scale_estimation=True,
+                    dataset=Dataset(samples),
+                    subset_size=3,
+                    advanced_parameters=AdvancedCompressionParameters(
+                        scale_estimation_params=nncf.AdvancedScaleEstimationParameters(
+                            subset_size=3,
+                            initial_steps=initial_steps,
+                            scale_steps=scale_steps,
+                        )
+                    ),
+                )
+            se_out = ov.compile_model(compressed_model, "CPU")(samples[0])[0]
+            assert not np.any(np.isnan(se_out))
+            outputs_by_opt[use_optimized] = se_out
 
-        se_mse = float(np.mean((fp_out - se_out) ** 2))
-        if scale_steps > 0:
-            assert se_mse < baseline_mse
-        else:
-            assert se_mse <= baseline_mse
+            se_mse = float(np.mean((fp_out - se_out) ** 2))
+            if scale_steps > 0:
+                assert se_mse < baseline_mse
+            else:
+                assert se_mse <= baseline_mse
 
     np.testing.assert_allclose(outputs_by_opt[False], outputs_by_opt[True], atol=0, rtol=0)
+
+
+def test_mxfp_scale_estimation_optimized_underflow_and_small_scale() -> None:
+    """
+    Verifies the NNCF_OPTIMIZED_MXFP_SCALE_ESTIMATION branch recovers active channels that underflow
+    to zero at baseline scale, handles small E8M0 scales (<= 2^-26), and caps scale reduction to 0.5 * scale.
+    """
+    weight_data = np.zeros((4, 64), dtype=np.float32)
+    weight_data[:, :31] = 0.2
+    weight_data[:, 31] = 5.0
+    weight_data[:, 32:63] = np.float32(0.2 * 2.0**-26)
+    weight_data[:, 63] = np.float32(5.0 * 2.0**-26)
+
+    def create_model() -> ov.Model:
+        inp = opset.parameter([1, 4, 64], dtype=ov.Type.f32)
+        w_const = opset.constant(weight_data.copy(), dtype=ov.Type.f32)
+        mm = opset.matmul(inp, w_const, transpose_a=False, transpose_b=True)
+        return ov.Model([opset.result(mm)], [inp])
+
+    act = np.ones((1, 4, 64), dtype=np.float32)
+    act[:, :, 31] = 1e-5
+    act[:, :, 63] = 1e-5
+    samples = [[act], [act * 1.1]]
+
+    fp_out = ov.compile_model(create_model(), "CPU")(samples[0])[0]
+    baseline_model = compress_weights(create_model(), mode=CompressWeightsMode.MXFP4, group_size=32, all_layers=True)
+    baseline_out = ov.compile_model(baseline_model, "CPU")(samples[0])[0]
+    baseline_mse = float(np.mean((fp_out - baseline_out) ** 2))
+
+    with set_env_variable("NNCF_OPTIMIZED_MXFP_SCALE_ESTIMATION", "1"):
+        se_model = compress_weights(
+            create_model(),
+            mode=CompressWeightsMode.MXFP4,
+            group_size=32,
+            all_layers=True,
+            scale_estimation=True,
+            dataset=Dataset(samples),
+            subset_size=2,
+            advanced_parameters=AdvancedCompressionParameters(
+                scale_estimation_params=nncf.AdvancedScaleEstimationParameters(
+                    subset_size=2,
+                    initial_steps=0,
+                    scale_steps=5,
+                )
+            ),
+        )
+    se_out = ov.compile_model(se_model, "CPU")(samples[0])[0]
+    se_mse = float(np.mean((fp_out - se_out) ** 2))
+    assert se_mse < baseline_mse * 0.1
+
+    scale_ops = [op for op in se_model.get_ordered_ops() if op.get_element_type() == ov.Type.f8e8m0]
+    assert len(scale_ops) == 1
+    scales = Tensor(scale_ops[0].get_tensor_view()).as_numpy_tensor().data.reshape(4, 2)
+    assert np.all(scales[:, 0] == 0.5)
+    assert np.all(scales[:, 1] == 2.0**-27)
 
 
 def test_mxfp_scale_estimation_small_scale() -> None:
