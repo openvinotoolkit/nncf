@@ -407,6 +407,7 @@ REF_NONE_Q_MIN_Q_MAX_SETUP = {
         0: {
             "qip": {"target_node_name": "linear", "input_port_id": None},
             "qip_class": "ActivationQuantizationInsertionPoint",
+            "qconfig_class": "TypedQuantizerConfig",
             "qconfig": {
                 "num_bits": 8,
                 "mode": "symmetric",
@@ -444,6 +445,7 @@ REF_INP_CONCAT_SETUP = {
         0: {
             "qip": {"target_node_name": "cat", "input_port_id": 0},
             "qip_class": "ActivationQuantizationInsertionPoint",
+            "qconfig_class": "TypedQuantizerConfig",
             "qconfig": {
                 "num_bits": 8,
                 "mode": "symmetric",

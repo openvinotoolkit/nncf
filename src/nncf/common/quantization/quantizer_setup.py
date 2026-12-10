@@ -22,7 +22,6 @@ from nncf.common.quantization.defaults import QUANTIZATION_NARROW_RANGE
 from nncf.common.quantization.structs import NonWeightQuantizerId
 from nncf.common.quantization.structs import QuantizationScheme as QuantizationMode
 from nncf.common.quantization.structs import QuantizerConfig
-from nncf.common.quantization.structs import TypedQuantizerConfig
 from nncf.common.quantization.structs import UnifiedScaleType
 from nncf.common.quantization.structs import WeightQuantizerId
 from nncf.common.stateful_classes_registry import CommonStatefulClassesRegistry
@@ -147,6 +146,7 @@ class QuantizationPointBase:
 
 class SCQPointStateNames:
     QCONFIG = "qconfig"
+    QCONFIG_CLASS_NAME = "qconfig_class"
     INSERTION_POINT = "qip"
     INSERTION_POINT_CLASS_NAME = "qip_class"
     NAMES_OF_QUANTIZED_OPS = "directly_quantized_operator_node_names"
@@ -181,6 +181,9 @@ class SingleConfigQuantizationPoint(QuantizationPointBase):
             self._state_names.INSERTION_POINT: self.insertion_point.get_state(),
             self._state_names.INSERTION_POINT_CLASS_NAME: self.insertion_point.__class__.__name__,
             self._state_names.QCONFIG: self.qconfig.get_state(),
+            self._state_names.QCONFIG_CLASS_NAME: CommonStatefulClassesRegistry.get_registered_name(
+                self.qconfig.__class__
+            ),
             self._state_names.NAMES_OF_QUANTIZED_OPS: self.directly_quantized_operator_node_names,
         }
 
@@ -194,15 +197,12 @@ class SingleConfigQuantizationPoint(QuantizationPointBase):
         insertion_point_cls_name = state[cls._state_names.INSERTION_POINT_CLASS_NAME]
         insertion_point_cls = CommonStatefulClassesRegistry.get_registered_class(insertion_point_cls_name)
         insertion_point = insertion_point_cls.from_state(state[cls._state_names.INSERTION_POINT])  # type: ignore
-        qconfig_state = state[cls._state_names.QCONFIG]
-        # Need to instantiate TypedQuantizerConfig
-        # to support additional fields used by ExecuTorch-specific quantizer configs.
-        # TODO(dlyakhov): Refactor and generalize quantizer config deserialization to cleanly handle both
-        # standard and extended formats without relying on manual key comparison (ticket 170078).
-        if QuantizerConfig().__dict__.keys() == qconfig_state.keys():
-            qconfig = QuantizerConfig.from_state(qconfig_state)
-        else:
-            qconfig = TypedQuantizerConfig.from_state(qconfig_state)
+        # States saved before the quantizer config class name was stored always describe a plain QuantizerConfig.
+        qconfig_cls_name = state.get(
+            cls._state_names.QCONFIG_CLASS_NAME, CommonStatefulClassesRegistry.get_registered_name(QuantizerConfig)
+        )
+        qconfig_cls = CommonStatefulClassesRegistry.get_registered_class(qconfig_cls_name)
+        qconfig = qconfig_cls.from_state(state[cls._state_names.QCONFIG])  # type: ignore
 
         kwargs = {
             cls._state_names.INSERTION_POINT: insertion_point,

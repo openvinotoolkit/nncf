@@ -291,6 +291,7 @@ class TemplateTestQuantizerConfig:
                 4: {
                     "qip": {"target_node_name": "/K_0", "input_port_id": None},
                     "qip_class": "ActivationQuantizationInsertionPoint",
+                    "qconfig_class": "QuantizerConfig",
                     "qconfig": {
                         "num_bits": num_bits,
                         "mode": "symmetric",
@@ -303,6 +304,7 @@ class TemplateTestQuantizerConfig:
                 5: {
                     "qip": {"target_node_name": "/Q_0", "input_port_id": None},
                     "qip_class": "ActivationQuantizationInsertionPoint",
+                    "qconfig_class": "QuantizerConfig",
                     "qconfig": {
                         "num_bits": num_bits,
                         "mode": "symmetric",
@@ -315,6 +317,7 @@ class TemplateTestQuantizerConfig:
                 6: {
                     "qip": {"target_node_name": "/Input_1_0", "input_port_id": None},
                     "qip_class": "ActivationQuantizationInsertionPoint",
+                    "qconfig_class": "QuantizerConfig",
                     "qconfig": {
                         "num_bits": num_bits,
                         "mode": "asymmetric",
@@ -327,6 +330,7 @@ class TemplateTestQuantizerConfig:
                 8: {
                     "qip": {"target_node_name": "/K_0"},
                     "qip_class": "WeightQuantizationInsertionPoint",
+                    "qconfig_class": "QuantizerConfig",
                     "qconfig": {
                         "num_bits": num_bits,
                         "mode": "symmetric",
@@ -339,6 +343,7 @@ class TemplateTestQuantizerConfig:
                 9: {
                     "qip": {"target_node_name": "/Q_0"},
                     "qip_class": "WeightQuantizationInsertionPoint",
+                    "qconfig_class": "QuantizerConfig",
                     "qconfig": {
                         "num_bits": num_bits,
                         "mode": "symmetric",
@@ -351,6 +356,7 @@ class TemplateTestQuantizerConfig:
                 10: {
                     "qip": {"target_node_name": "/V_0"},
                     "qip_class": "WeightQuantizationInsertionPoint",
+                    "qconfig_class": "QuantizerConfig",
                     "qconfig": {
                         "num_bits": num_bits,
                         "mode": "symmetric",
@@ -405,6 +411,7 @@ class TemplateTestQuantizerConfig:
             3: {
                 "qip": {"target_node_name": "/Embedding_0"},
                 "qip_class": "WeightQuantizationInsertionPoint",
+                "qconfig_class": "QuantizerConfig",
                 "qconfig": {
                     "num_bits": 8,
                     "mode": "symmetric",
@@ -417,6 +424,7 @@ class TemplateTestQuantizerConfig:
             4: {
                 "qip": {"target_node_name": "/Conv_0"},
                 "qip_class": "WeightQuantizationInsertionPoint",
+                "qconfig_class": "QuantizerConfig",
                 "qconfig": {
                     "num_bits": 8,
                     "mode": "symmetric",
@@ -450,6 +458,7 @@ class TemplateTestQuantizerConfig:
             1: {
                 "qip": {"target_node_name": "/Input_1_0", "input_port_id": None},
                 "qip_class": "ActivationQuantizationInsertionPoint",
+                "qconfig_class": "QuantizerConfig",
                 "qconfig": {
                     "num_bits": 8,
                     "mode": "symmetric",
@@ -462,6 +471,7 @@ class TemplateTestQuantizerConfig:
             3: {
                 "qip": {"target_node_name": "/Conv_1_0"},
                 "qip_class": "WeightQuantizationInsertionPoint",
+                "qconfig_class": "QuantizerConfig",
                 "qconfig": {
                     "num_bits": 8,
                     "mode": "symmetric",
@@ -493,6 +503,7 @@ class TemplateTestQuantizerConfig:
             1: {
                 "qip": {"target_node_name": "/Input_1_0", "input_port_id": None},
                 "qip_class": "ActivationQuantizationInsertionPoint",
+                "qconfig_class": "QuantizerConfig",
                 "qconfig": {
                     "num_bits": 8,
                     "mode": "symmetric",
@@ -505,6 +516,7 @@ class TemplateTestQuantizerConfig:
             3: {
                 "qip": {"target_node_name": "/Conv_1_0"},
                 "qip_class": "WeightQuantizationInsertionPoint",
+                "qconfig_class": "QuantizerConfig",
                 "qconfig": {
                     "num_bits": 8,
                     "mode": "symmetric",
@@ -541,6 +553,7 @@ class TemplateTestQuantizerConfig:
             1: {
                 "qip": {"target_node_name": "/Input_1_0", "input_port_id": None},
                 "qip_class": "ActivationQuantizationInsertionPoint",
+                "qconfig_class": "QuantizerConfig",
                 "qconfig": {
                     "num_bits": 8,
                     "mode": "asymmetric",
@@ -553,6 +566,7 @@ class TemplateTestQuantizerConfig:
             2: {
                 "qip": {"target_node_name": "/KQ_0", "input_port_id": 0},
                 "qip_class": "ActivationQuantizationInsertionPoint",
+                "qconfig_class": "QuantizerConfig",
                 "qconfig": {
                     "num_bits": 8,
                     "mode": "symmetric",
@@ -565,6 +579,7 @@ class TemplateTestQuantizerConfig:
             3: {
                 "qip": {"target_node_name": "/KQ_0", "input_port_id": 1},
                 "qip_class": "ActivationQuantizationInsertionPoint",
+                "qconfig_class": "QuantizerConfig",
                 "qconfig": {
                     "num_bits": 8,
                     "mode": "symmetric",
@@ -577,6 +592,7 @@ class TemplateTestQuantizerConfig:
             5: {
                 "qip": {"target_node_name": "/QKV_0"},
                 "qip_class": "WeightQuantizationInsertionPoint",
+                "qconfig_class": "QuantizerConfig",
                 "qconfig": {
                     "num_bits": 8,
                     "mode": "symmetric",
