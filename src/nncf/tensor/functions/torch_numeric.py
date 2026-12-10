@@ -64,6 +64,9 @@ def _(a: torch.Tensor) -> TensorBackend:
 
 @numeric.bincount.register
 def _(a: torch.Tensor, *, weights: torch.Tensor | None, minlength: int = 0) -> torch.Tensor:
+    if weights is not None:
+        # numpy.bincount returns float64 for any weights
+        weights = weights.to(torch.float64)
     return torch.bincount(input=a, weights=weights, minlength=minlength)
 
 
@@ -71,7 +74,8 @@ def _(a: torch.Tensor, *, weights: torch.Tensor | None, minlength: int = 0) -> t
 def _(a: torch.Tensor, axis: T_AXIS = None) -> torch.Tensor:
     if axis is None:
         return a.squeeze()
-    if isinstance(axis, tuple) and any(a.shape[i] != 1 for i in axis):
+    axes = (axis,) if isinstance(axis, int) else axis
+    if any(a.shape[i] != 1 for i in axes):
         # Make Numpy behavior, torch.squeeze skips axes that are not equal to one..
         msg = "Cannot select an axis to squeeze out which has size not equal to one"
         raise ValueError(msg)
@@ -85,18 +89,12 @@ def _(a: torch.Tensor) -> torch.Tensor:
 
 @numeric.max.register
 def _(a: torch.Tensor, axis: T_AXIS = None, keepdims: bool = False) -> torch.Tensor:
-    # Analog of numpy.max is torch.amax
-    if axis is None:
-        return torch.amax(a)
-    return torch.amax(a, dim=axis, keepdim=keepdims)
+    return torch.amax(a, dim=axis, keepdim=keepdims)  # type: ignore[arg-type]
 
 
 @numeric.min.register
 def _(a: torch.Tensor, axis: T_AXIS = None, keepdims: bool = False) -> torch.Tensor:
-    # Analog of numpy.min is torch.amin
-    if axis is None:
-        return torch.amin(a)
-    return torch.amin(a, dim=axis, keepdim=keepdims)
+    return torch.amin(a, dim=axis, keepdim=keepdims)  # type: ignore[arg-type]
 
 
 @numeric.abs.register
@@ -169,9 +167,10 @@ def _(
     *,
     range: tuple[float, float] | None = None,
 ) -> torch.Tensor:
+    # numpy.histogram returns int64 counts, torch.histc returns the dtype of the input
     if range is None:
-        return torch.histc(input=a, bins=bins)
-    return torch.histc(input=a, bins=bins, min=range[0], max=range[1])
+        return torch.histc(input=a, bins=bins).to(torch.int64)
+    return torch.histc(input=a, bins=bins, min=range[0], max=range[1]).to(torch.int64)
 
 
 @numeric.isempty.register
@@ -267,10 +266,11 @@ def median(
 ) -> torch.Tensor:
     # See https://github.com/pytorch/pytorch/issues/61582
     if not isinstance(axis, int):
-        device = a.device
         result = torch.tensor(np.median(a.detach().cpu().numpy(), axis=axis, keepdims=keepdims))
-        return result.type(a.dtype).to(device)
-    return quantile(a, q=0.5, axis=axis, keepdims=keepdims)
+        return result.to(a.device)
+    result = quantile(a, q=0.5, axis=axis, keepdims=keepdims)
+    # As numpy.median: floating input keeps its dtype, other inputs give float64
+    return result.type(a.dtype) if a.dtype.is_floating_point else result
 
 
 @numeric.floor.register
@@ -332,7 +332,7 @@ def _(a: torch.Tensor, b: torch.Tensor | float, operator_fn: Callable[..., Any])
 
 
 @numeric.clip.register
-def _(a: torch.Tensor, a_min: torch.Tensor | float, a_max: torch.Tensor | float) -> torch.Tensor:
+def _(a: torch.Tensor, a_min: torch.Tensor | float | None, a_max: torch.Tensor | float | None) -> torch.Tensor:
     return torch.clip(a, a_min, a_max)  # type: ignore[arg-type]
 
 
@@ -390,7 +390,7 @@ def _(a: torch.Tensor, axis: int) -> torch.Tensor:
 @numeric.transpose.register
 def _(a: torch.Tensor, axes: T_SHAPE_ARRAY | None = None) -> torch.Tensor:
     if axes is None:
-        return a.t()
+        axes = tuple(reversed(range(a.ndim)))
     return torch.permute(a, axes)
 
 
@@ -418,9 +418,11 @@ def _(x1: torch.Tensor, x2: torch.Tensor) -> torch.Tensor:
 def _(x: torch.Tensor, mask: torch.Tensor | None, axis: T_AXIS, keepdims: bool = False) -> torch.Tensor:
     if mask is None:
         return torch.mean(x, dim=axis, keepdim=keepdims)
-    masked_x = x.masked_fill(mask, torch.nan)
+    result_dtype = torch.float16 if x.dtype == torch.float16 else torch.float64
+    accumulation_dtype = torch.float32 if x.dtype == torch.float16 else torch.float64
+    masked_x = x.to(accumulation_dtype).masked_fill(mask, torch.nan)
     ret = torch.nanmean(masked_x, dim=axis, keepdim=keepdims)
-    return torch.nan_to_num(ret)
+    return torch.nan_to_num(ret).to(result_dtype)
 
 
 @numeric.masked_median.register
@@ -433,10 +435,12 @@ def _(x: torch.Tensor, mask: torch.Tensor | None, axis: T_AXIS, keepdims: bool =
         device = x.device
         np_masked_x = np.ma.array(x.detach().cpu().numpy(), mask=mask.detach().cpu().numpy())
         result = torch.tensor(np.ma.median(np_masked_x, axis=axis, keepdims=keepdims))
-        return result.type(x.dtype).to(device)
-    pt_masked_x = x.masked_fill(mask, torch.nan)
+        return result.to(device)
+    result_dtype = x.dtype if x.dtype.is_floating_point else torch.float64
+    computation_dtype = torch.float32 if x.dtype == torch.float16 else result_dtype
+    pt_masked_x = x.to(computation_dtype).masked_fill(mask, torch.nan)
     ret = torch.nanquantile(pt_masked_x, q=0.5, dim=axis, keepdim=keepdims)
-    return torch.nan_to_num(ret)
+    return torch.nan_to_num(ret).to(result_dtype)
 
 
 @numeric.expand_dims.register
