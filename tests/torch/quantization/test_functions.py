@@ -26,6 +26,7 @@ from nncf.torch.quantization.quantize_functions import symmetric_quantize
 from nncf.torch.quantization.reference import ReferenceBackendType
 from nncf.torch.quantization.reference import ReferenceQuantize
 from nncf.torch.quantization.reference import ReferenceQuantizedFunctions
+from nncf.torch.utils import CompilationWrapper
 from tests.torch.helpers import PTTensorListComparator
 from tests.torch.helpers import get_grads
 
@@ -690,6 +691,56 @@ def test_reference_quantize_compilation():
 
     rqf.Quantize_backward(grad_output, input_, input_low, input_range, output, -128, 127)
     assert rqf.Quantize_backward.is_compilation_successful == compilation_ref
+
+
+@pytest.mark.skipif(is_windows(), reason="torch.compile is not used on Windows")
+@pytest.mark.parametrize("func_name", ["Quantize_forward", "Quantize_backward"])
+@pytest.mark.parametrize("dtype", [torch.float32, torch.float16, torch.bfloat16], ids=str)
+@pytest.mark.parametrize(
+    ("input_shape", "param_shape"),
+    [((4, 6), (4, 1)), ((4, 6), (1, 1)), ((4, 6), (1,)), ((4, 2, 3), (4, 2, 1))],
+    ids=str,
+)
+def test_reference_quantize_has_no_graph_breaks(
+    func_name: str, dtype: torch.dtype, input_shape: tuple[int, ...], param_shape: tuple[int, ...]
+) -> None:
+    input_ = torch.linspace(-1.0, 1.0, int(np.prod(input_shape))).reshape(input_shape).to(dtype)
+    input_low = torch.full(param_shape, -0.5)
+    input_range = torch.full(param_shape, 1.0)
+    if func_name == "Quantize_forward":
+        args = (input_.float(), input_low, input_range, 16)
+    else:
+        args = (torch.ones(input_shape, dtype=dtype), input_, input_low, input_range, 16, 0, 15)
+
+    wrapper = getattr(ReferenceQuantizedFunctions, func_name)
+    assert isinstance(wrapper, CompilationWrapper), f"{func_name} is expected to be wrapped by CompilationWrapper"
+    torch._dynamo.reset()
+    explanation = torch._dynamo.explain(wrapper._func)(*args)
+
+    assert explanation.graph_break_count == 0, (
+        f"{func_name} has graph breaks under torch.compile, which splits it into several graphs"
+        f" and slows it down. Break reasons: {explanation.break_reasons}"
+    )
+    assert explanation.graph_count == 1, (
+        f"{func_name} is expected to compile into a single graph, got {explanation.graph_count}"
+    )
+
+
+@pytest.mark.parametrize("dtype", [torch.float16, torch.float32], ids=str)
+@pytest.mark.parametrize("ref_shape", [(1, 1), (3, 1), (1, 4), (3, 4)])
+def test_reference_sum_like(dtype: torch.dtype, ref_shape: tuple[int, ...]) -> None:
+    executor = ReferenceQuantize(backend_type=ReferenceBackendType.TORCH)
+    data = torch.arange(12, dtype=dtype).reshape(3, 4)
+    expected = data.float()
+    for dim, size in enumerate(ref_shape):
+        if size == 1:
+            expected = expected.sum(dim, keepdim=True)
+
+    actual = executor._sum_like(data, torch.zeros(ref_shape, dtype=dtype))
+
+    assert actual.dtype == dtype
+    assert actual.shape == expected.shape
+    assert torch.equal(actual.float(), expected)
 
 
 class CompatibilityTestDesc:
