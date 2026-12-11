@@ -19,6 +19,7 @@ from nncf.errors import ValidationError
 from nncf.torch.quantization.extensions import QuantizedFunctionsCPU
 from nncf.torch.quantization.extensions import QuantizedFunctionsCUDA
 from nncf.torch.quantization.reference import ReferenceQuantizedFunctions as RQ
+from nncf.torch.utils import CompilationWrapper
 from nncf.torch.utils import add_ov_domain
 
 
@@ -165,15 +166,16 @@ class QuantizeAsymmetricTorch(torch.autograd.Function):
     def forward(ctx, input_, input_shape, input_low, input_range, level_low, level_high, levels):
         dtype = input_.dtype
         original_shape = input_.shape
-        input_ = input_.reshape(input_shape)
 
-        output = RQ.Quantize_forward(input_.type(torch.float32), input_low, input_range, levels)
-
-        # Save tensors for backward pass
+        # The reshaped view must not be saved: torch.compile can not capture a saved tensor that aliases an input.
         ctx.save_for_backward(input_, input_low, input_range)
+        ctx.input_shape = input_shape
         ctx.level_low = level_low
         ctx.level_high = level_high
         ctx.levels = levels
+
+        input_ = input_.reshape(input_shape)
+        output = RQ.Quantize_forward(input_.type(torch.float32), input_low, input_range, levels)
 
         output = output.reshape(original_shape)
         return output.type(dtype)
@@ -184,8 +186,9 @@ class QuantizeAsymmetricTorch(torch.autograd.Function):
         levels = ctx.levels
         level_low = ctx.level_low
         level_high = ctx.level_high
-        input_shape = input_.shape
+        input_shape = ctx.input_shape
         orig_shape = grad_output.shape
+        input_ = input_.reshape(input_shape)
         grad_output = grad_output.reshape(input_shape)
 
         grad_input, grad_low, grad_range = RQ.Quantize_backward(
@@ -302,6 +305,24 @@ def asymmetric_quantize_lora(
         )
     if skip:
         return input_
+    return _asymmetric_quantize_lora(
+        input_, input_shape, A, B, input_low_, input_range_, level_low, level_high, levels, eps
+    )
+
+
+@CompilationWrapper
+def _asymmetric_quantize_lora(
+    input_: torch.Tensor,
+    input_shape: tuple[int, ...],
+    A: torch.Tensor,
+    B: torch.Tensor,
+    input_low_: torch.Tensor,
+    input_range_: torch.Tensor,
+    level_low: int,
+    level_high: int,
+    levels: int,
+    eps: float,
+) -> torch.Tensor:
     input_range_safe = abs(input_range_) + eps
     input_low, input_range = TuneRange.apply(input_low_, input_range_safe, levels)
     input_ = (input_ + B @ A).type(input_.dtype)  # input(float16) + lora(bfloat16) = float32, need a cast to float16
@@ -334,6 +355,21 @@ def symmetric_quantize_lora(input_, input_shape, A, B, scale, level_low, level_h
         )
     if skip:
         return input_
+    return _symmetric_quantize_lora(input_, input_shape, A, B, scale, level_low, level_high, levels, eps)
+
+
+@CompilationWrapper
+def _symmetric_quantize_lora(
+    input_: torch.Tensor,
+    input_shape: tuple[int, ...],
+    A: torch.Tensor,
+    B: torch.Tensor,
+    scale: torch.Tensor,
+    level_low: int,
+    level_high: int,
+    levels: int,
+    eps: float,
+) -> torch.Tensor:
     scale_safe = torch.where(torch.abs(scale) < eps, eps, scale)
     input_ = (input_ + B @ A).type(input_.dtype)  # input(float16) + lora(bfloat16) = float32, need a cast to float16
     return QuantizeSymmetricTorch.apply(

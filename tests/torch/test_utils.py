@@ -192,3 +192,18 @@ def test_compilation_wrapper(fn, is_compilation_successful):
     wrapped_fn(torch.randn(10, 10), torch.randn(10, 10))
     assert wrapped_fn.is_compilation_successful == successful_ref
     torch.compiler.reset()
+
+
+@pytest.mark.skipif(is_windows(), reason="torch.compile is not used on Windows")
+def test_compilation_wrapper_skips_nested_compilation():
+    torch.compiler.reset()
+    inner = CompilationWrapper(compilable_fn)
+    outer = CompilationWrapper(lambda x, y: inner(x, y) * 2)
+    x, y = torch.randn(10, 10), torch.randn(10, 10)
+
+    result = outer(x, y)
+
+    assert outer.is_compilation_successful
+    assert not inner.is_compilation_successful, "The inner function must be inlined, not compiled on its own"
+    assert torch.allclose(result, compilable_fn(x, y) * 2, atol=1e-6)
+    torch.compiler.reset()
