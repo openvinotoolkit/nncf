@@ -10,6 +10,7 @@
 # limitations under the License.
 
 from collections import Counter
+from dataclasses import dataclass
 from typing import Any
 
 import torch.fx
@@ -25,6 +26,40 @@ from nncf.common.logging import nncf_logger
 from nncf.experimental.torch.fx.node_utils import get_tensor_constant_from_node
 from nncf.torch.graph.graph import PTNNCFGraph
 from nncf.torch.graph.operator_metatypes import PT_OPERATOR_METATYPES
+
+
+@dataclass
+class FXGetItemLayerAttributes(BaseLayerAttributes):
+    """
+    Stores whether a TorchFX __getitem__ node preserves tensor elements
+    and can safely propagate quantizers across it.
+    """
+
+    is_quantize_agnostic: bool = True
+
+
+def _has_concrete_shape(tensor: torch.Tensor) -> bool:
+    return all(isinstance(dim, int) for dim in tensor.shape)
+
+
+def _should_propagate_through_getitem(node: torch.fx.Node) -> bool:
+    if not node.args or not isinstance(node.args[0], torch.fx.Node):
+        return True
+    input_node = node.args[0]
+    if "val" not in input_node.meta:
+        return True
+    input_val = input_node.meta["val"]
+    if isinstance(input_val, (tuple, list)):
+        return False
+    output_val = node.meta.get("val")
+    if (
+        isinstance(input_val, torch.Tensor)
+        and isinstance(output_val, torch.Tensor)
+        and _has_concrete_shape(input_val)
+        and _has_concrete_shape(output_val)
+    ):
+        return input_val.numel() == output_val.numel()
+    return True
 
 
 class GraphConverter:
@@ -148,8 +183,18 @@ class GraphConverter:
                 const_targets_counter[source_node.target] > 1 or len(source_node.users) > 1
             )
 
+            layer_attributes = (
+                FXGetItemLayerAttributes(is_quantize_agnostic=_should_propagate_through_getitem(source_node))
+                if node_type == "__getitem__"
+                else None
+            )
+
             nncf_graph.add_nncf_node(
-                node_name=source_node.name, node_type=node_type, node_metatype=node_metatype, is_shared=is_shared_node
+                node_name=source_node.name,
+                node_type=node_type,
+                node_metatype=node_metatype,
+                layer_attributes=layer_attributes,
+                is_shared=is_shared_node,
             )
 
         for source_node in model.graph.nodes:

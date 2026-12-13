@@ -9,6 +9,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+import operator
 from copy import deepcopy
 from dataclasses import dataclass
 from typing import Any
@@ -23,6 +24,7 @@ from torchao.quantization.pt2e.utils import create_getattr_from_value
 
 import nncf
 import nncf.torch.graph.operator_metatypes as om
+from nncf.common.graph.operator_metatypes import UnknownMetatype
 from nncf.common.graph.transformations.commands import TargetType
 from nncf.common.graph.transformations.layout import TransformationLayout
 from nncf.common.quantization.structs import QuantizationScheme as QuantizationMode
@@ -38,6 +40,7 @@ from nncf.experimental.torch.fx.transformations import compress_post_quantize_tr
 from nncf.experimental.torch.fx.transformations import constant_update_transformation_builder
 from nncf.experimental.torch.fx.transformations import fold_constant_except_qdq
 from nncf.experimental.torch.fx.transformations import leaf_module_insertion_transformation_builder
+from nncf.experimental.torch.fx.transformations import mark_non_agnostic_getitem_nodes
 from nncf.experimental.torch.fx.transformations import module_insertion_transformation_builder
 from nncf.experimental.torch.fx.transformations import node_removal_transformation_builder
 from nncf.experimental.torch.fx.transformations import output_insertion_transformation_builder
@@ -663,3 +666,55 @@ def test_remove_split_getitem_nodes_keeps_non_split_getitems():
     getitem_nodes_after = {node.node_name for node in nncf_graph.get_all_nodes() if node.node_type == "__getitem__"}
     assert getitem_nodes_after == getitem_nodes_before
     assert len(nncf_graph.get_all_nodes()) == nodes_before
+
+
+def test_mark_non_agnostic_getitem_nodes_for_tuple_output():
+    model = TopKModel()
+    ex_inputs = torch.ones(TopKModel.INPUT_SHAPE)
+    captured_model = get_torch_fx_model(model, ex_inputs)
+    nncf_graph = GraphConverter.create_nncf_graph(captured_model)
+
+    mark_non_agnostic_getitem_nodes(nncf_graph)
+
+    getitem_nodes = [node for node in nncf_graph.get_all_nodes() if node.node_type == "__getitem__"]
+    assert getitem_nodes
+    assert all(node.metatype is UnknownMetatype for node in getitem_nodes)
+
+
+@pytest.mark.parametrize(
+    ("slice_obj", "expected_metatype"),
+    [
+        (slice(0, 2), UnknownMetatype),
+        (slice(None), om.PTGatherMetatype),
+    ],
+)
+def test_mark_non_agnostic_getitem_nodes_by_numel(slice_obj, expected_metatype):
+    graph = torch.fx.Graph()
+    x = graph.placeholder("x")
+    x.meta["val"] = torch.empty(4, 4)
+    getitem_node = graph.call_function(operator.getitem, args=(x, slice_obj))
+    getitem_node.meta["val"] = torch.empty(4, 4)[slice_obj]
+    graph.output(getitem_node)
+    gm = torch.fx.GraphModule(torch.nn.Module(), graph)
+
+    nncf_graph = GraphConverter.create_nncf_graph(gm)
+    mark_non_agnostic_getitem_nodes(nncf_graph)
+
+    nncf_getitem = nncf_graph.get_node_by_name(getitem_node.name)
+    assert nncf_getitem.metatype is expected_metatype
+
+
+def test_quantize_topk_tuple_getitem():
+    class TopKLinearModel(torch.nn.Module):
+        def __init__(self):
+            super().__init__()
+            self.fc = torch.nn.Linear(4, 4)
+
+        def forward(self, x):
+            vals, _ = torch.topk(x, 4, dim=1)
+            return self.fc(vals)
+
+    inp = torch.randn(2, 8)
+    gm = get_torch_fx_model(TopKLinearModel().eval(), inp)
+    quantized_model = nncf.quantize(gm, nncf.Dataset([inp]), subset_size=1)
+    assert any("quantize" in str(n.target) for n in quantized_model.graph.nodes)
