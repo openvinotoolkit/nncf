@@ -674,26 +674,80 @@ def test_mark_non_agnostic_getitem_nodes_for_tuple_output():
     captured_model = get_torch_fx_model(model, ex_inputs)
     nncf_graph = GraphConverter.create_nncf_graph(captured_model)
 
-    mark_non_agnostic_getitem_nodes(nncf_graph)
-
+    # Before inference transformation, PTGatherMetatype is preserved on NNCFGraph
     getitem_nodes = [node for node in nncf_graph.get_all_nodes() if node.node_type == "__getitem__"]
     assert getitem_nodes
+    assert all(node.metatype is om.PTGatherMetatype for node in getitem_nodes)
+
+    mark_non_agnostic_getitem_nodes(nncf_graph)
     assert all(node.metatype is UnknownMetatype for node in getitem_nodes)
 
 
 @pytest.mark.parametrize(
-    ("slice_obj", "expected_metatype"),
+    ("index_spec", "expected_metatype"),
     [
-        (slice(0, 2), UnknownMetatype),
-        (slice(None), om.PTGatherMetatype),
+        (slice(0, 2), UnknownMetatype),                 # Reduces numel (16 -> 8)
+        (0, UnknownMetatype),                           # Integer index reduces numel (16 -> 4)
+        ([0, 0, 0, 0], UnknownMetatype),                # Duplicate advanced indexing (same numel, drops rows 1..3!)
+        (slice(None), om.PTGatherMetatype),             # Identity slice preserves 1-to-1 elements
+        ((slice(None), None), om.PTGatherMetatype),     # Unsqueeze via None preserves 1-to-1 elements
+        ((Ellipsis, slice(None)), om.PTGatherMetatype), # Ellipsis full view preserves 1-to-1 elements
     ],
 )
-def test_mark_non_agnostic_getitem_nodes_by_numel(slice_obj, expected_metatype):
+def test_mark_non_agnostic_getitem_nodes_by_index_and_numel(index_spec, expected_metatype):
     graph = torch.fx.Graph()
     x = graph.placeholder("x")
     x.meta["val"] = torch.empty(4, 4)
-    getitem_node = graph.call_function(operator.getitem, args=(x, slice_obj))
-    getitem_node.meta["val"] = torch.empty(4, 4)[slice_obj]
+    getitem_node = graph.call_function(operator.getitem, args=(x, index_spec))
+    getitem_node.meta["val"] = torch.empty(4, 4)[index_spec]
+    graph.output(getitem_node)
+    gm = torch.fx.GraphModule(torch.nn.Module(), graph)
+
+    nncf_graph = GraphConverter.create_nncf_graph(gm)
+    mark_non_agnostic_getitem_nodes(nncf_graph)
+
+    nncf_getitem = nncf_graph.get_node_by_name(getitem_node.name)
+    assert nncf_getitem.metatype is expected_metatype
+
+
+def test_mark_non_agnostic_getitem_nodes_non_tensor_dict():
+    graph = torch.fx.Graph()
+    x = graph.placeholder("x")
+    x.meta["val"] = {"logits": torch.empty(2, 4)}
+    getitem_node = graph.call_function(operator.getitem, args=(x, "logits"))
+    getitem_node.meta["val"] = torch.empty(2, 4)
+    graph.output(getitem_node)
+    gm = torch.fx.GraphModule(torch.nn.Module(), graph)
+
+    nncf_graph = GraphConverter.create_nncf_graph(gm)
+    mark_non_agnostic_getitem_nodes(nncf_graph)
+
+    assert nncf_graph.get_node_by_name(getitem_node.name).metatype is UnknownMetatype
+
+
+@pytest.mark.parametrize(
+    ("slice_spec", "expected_metatype"),
+    [
+        ((slice(None), slice(0, 4)), UnknownMetatype),      # (s0, 8)[:, :4] -> (s0, 4)
+        ((slice(None), slice(None)), om.PTGatherMetatype),  # (s0, 8)[:, :]  -> (s0, 8)
+    ],
+)
+def test_mark_non_agnostic_getitem_nodes_dynamic_shapes(slice_spec, expected_metatype):
+    from torch._dynamo.source import ConstantSource
+    from torch._subclasses.fake_tensor import FakeTensorMode
+    from torch.fx.experimental.symbolic_shapes import ShapeEnv
+
+    shape_env = ShapeEnv()
+    with FakeTensorMode(shape_env=shape_env):
+        s0 = shape_env.create_symintnode(shape_env.create_symbol(4, source=ConstantSource("s0")), hint=4)
+        fake_in = torch.empty((s0, 8), device="cpu")
+        fake_out = fake_in[slice_spec]
+
+    graph = torch.fx.Graph()
+    x = graph.placeholder("x")
+    x.meta["val"] = fake_in
+    getitem_node = graph.call_function(operator.getitem, args=(x, slice_spec))
+    getitem_node.meta["val"] = fake_out
     graph.output(getitem_node)
     gm = torch.fx.GraphModule(torch.nn.Module(), graph)
 
@@ -717,4 +771,12 @@ def test_quantize_topk_tuple_getitem():
     inp = torch.randn(2, 8)
     gm = get_torch_fx_model(TopKLinearModel().eval(), inp)
     quantized_model = nncf.quantize(gm, nncf.Dataset([inp]), subset_size=1)
-    assert any("quantize" in str(n.target) for n in quantized_model.graph.nodes)
+
+    out = quantized_model(inp)
+    assert out.shape == (2, 4)
+
+    getitem_nodes = [n for n in quantized_model.graph.nodes if n.target == operator.getitem]
+    assert len(getitem_nodes) == 1
+    getitem_users = list(getitem_nodes[0].users)
+    assert len(getitem_users) == 1
+    assert "quantize_per_tensor" in str(getitem_users[0].target)

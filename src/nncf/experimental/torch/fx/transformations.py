@@ -889,9 +889,9 @@ def remove_split_getitem_nodes(graph: NNCFGraph) -> None:
 
 def mark_non_agnostic_getitem_nodes(graph: NNCFGraph) -> None:
     """
-    Marks __getitem__ nodes that unpack tuple outputs or change tensor element count as
-    UnknownMetatype so the quantizer propagation solver does not propagate quantizers
-    across them.
+    Marks __getitem__ nodes that unpack non-tensor containers or do not preserve all
+    input tensor elements 1-to-1 as UnknownMetatype so the quantizer propagation solver
+    does not propagate quantizers across them.
 
     :param graph: The NNCFGraph to be modified in place.
     """
@@ -899,6 +899,6 @@ def mark_non_agnostic_getitem_nodes(graph: NNCFGraph) -> None:
         if (
             node.node_type == "__getitem__"
             and isinstance(node.layer_attributes, FXGetItemLayerAttributes)
-            and not node.layer_attributes.is_quantize_agnostic
+            and not node.layer_attributes.is_quantization_agnostic
         ):
             node.attributes[NNCFNode.METATYPE_ATTR] = UnknownMetatype
