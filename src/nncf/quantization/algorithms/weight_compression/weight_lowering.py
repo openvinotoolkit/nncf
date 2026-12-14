@@ -81,6 +81,26 @@ def reshape_weight_for_grouped_quantization(
     return reshaped_weight, reduction_axes
 
 
+def convert_to_mxfp_scale(scale: Tensor, round_up: bool = True) -> Tensor:
+    """
+    Converts floating-point scale into the scale of MX-compliant formats: MXFP8_E4M3, MXFP4.
+    MXFP types are using E8M0 type scale.
+    It can only contain values [2**(-127), 2**(-126), ..., 2**(126), 2**(127)].
+
+    :param scale: Scale tensor to be converted to E8M0 format.
+    :param round_up: If True, quantizes each element to the smallest E8M0 power of two greater than or equal
+        to the element (`ceil` in log2 domain) so normalized values stay within range. If False, rounds to the
+        nearest power of two (`round` in log2 domain), which is suited for rectifying estimated scales.
+    :return: Scale tensor in E8M0 format.
+    """
+    orig_dtype = scale.dtype
+    scale = fns.clip(fns.abs(scale), 2.0**-127, 2.0**127)
+    log2_scale = fns.log2(scale.astype(TensorDataType.float64))
+    log2_scale = fns.ceil(log2_scale) if round_up else fns.round(log2_scale)
+    log2_scale = fns.clip(log2_scale, -127.0, 127.0)
+    return (2.0**log2_scale).astype(orig_dtype)
+
+
 def calculate_float_quantization_params(
     weight: Tensor, reduction_axes: ReductionAxes, config: WeightCompressionConfig, signed: bool = False
 ) -> Tensor:
@@ -111,19 +131,12 @@ def calculate_float_quantization_params(
             max_val = fns.max(fns.abs(config.codebook_values.as_numpy_tensor()))
         scale = scale / max_val
 
-    # NOTE: adding machine epsilon to avoid division by zero
-    eps = fns.finfo(weight).eps
-    scale = fns.where(fns.abs(scale) < eps, eps, scale)
-
     if config.mode in [CompressWeightsMode.MXFP4, CompressWeightsMode.MXFP8_E4M3]:
-        # MXFP types are using E8M0 type scale.
-        # It can only contain values [2**(-127), 2**(-126), ..., 2**(126), 2**(127)].
-        # Here, we quantize each element of the scale to the smallest possible value greater than or equal to
-        # the element value to make it possible to convert the float scale value to a FP format without rounding.
-        scale = fns.log2(scale)
-        scale = fns.ceil(scale)
-        scale = fns.clip(scale, -127, 127)
-        scale = 2**scale
+        scale = convert_to_mxfp_scale(scale)
+    else:
+        # NOTE: adding machine epsilon to avoid division by zero
+        eps = fns.finfo(weight).eps
+        scale = fns.where(fns.abs(scale) < eps, eps, scale)
 
     return scale
 
@@ -239,6 +252,10 @@ def _do_float_quantization_single_scale(
             scale,
             codebook=config.codebook_values,
         )
+
+    if config.compression_dtype == TensorDataType.f8e4m3:
+        max_val = FP_MAX_VALUES[TensorDataType.f8e4m3]
+        norm_weight = fns.clip(norm_weight, -max_val, max_val)
 
     if original_weight_backend == TensorBackend.ov:
         # Can convert through OpenVINO and return OpenVINO-native low-precision tensor
@@ -585,7 +602,9 @@ def _calculate_float_quantized_weight(norm_weight: Tensor, compression_dtype: Te
         shifted_indexes = fns.clip(indexes + 1, 0, quantiles.size - 1)
         dist_left = fns.abs(norm_weight - quantiles[indexes])
         dist_right = fns.abs(norm_weight - quantiles[shifted_indexes])
-        choose_right = (dist_right < dist_left) | ((dist_left == dist_right) & ((shifted_indexes + 1) % 2 == 0))
+        choose_right = (dist_right < dist_left) | (
+            (dist_left == dist_right) & (norm_weight > quantiles[indexes]) & ((shifted_indexes + 1) % 2 == 0)
+        )
         indexes = fns.where(choose_right, shifted_indexes, indexes)
 
     quantized_weight = quantiles[indexes]
