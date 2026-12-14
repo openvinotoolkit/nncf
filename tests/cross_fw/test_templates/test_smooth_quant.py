@@ -304,3 +304,38 @@ class TemplateTestSQAlgorithm:
         backend = self.get_backend()
         assert backend.get_abs_max_reducer_cls() is AbsMaxReducer
         assert backend.get_shape_reducer_cls() is ShapeReducer
+
+    def test_ignored_scope(self, tmpdir):
+        model = self.backend_specific_model(LinearMultiShapeModel(), tmpdir)
+        nncf_graph = nncf.build_graph(model)
+        name_map = self.get_node_name_map(LinearMultiShapeModel)
+        ignored_node = name_map["Linear1"]
+        kept_node = name_map["Linear2"]
+
+        non_weight_node = next(
+            node.node_name
+            for node in nncf_graph.get_all_nodes()
+            if node.node_name not in {ignored_node, kept_node}
+        )
+
+        algo = SmoothQuant(ignored_scope=Scope(names=[ignored_node, non_weight_node], validate=True))
+        algo._set_backend_entity(model)
+        smooth_data = algo._get_nodes_to_smooth_data(nncf_graph, algo._get_alpha_map().keys())
+        smoothed_nodes = {node.node_name for node, _ in smooth_data}
+
+        assert ignored_node not in smoothed_nodes
+        assert kept_node in smoothed_nodes
+
+        stat_points = algo.get_statistic_points(model, nncf_graph)
+        stat_nodes = {sp.target_point.target_node_name for sps in stat_points.values() for sp in sps}
+        assert ignored_node not in stat_nodes
+        assert kept_node in stat_nodes
+
+        SmoothQuant(ignored_scope=Scope(names=["non_existent_node"], validate=False)).get_statistic_points(
+            model, nncf_graph
+        )
+
+        with pytest.raises(nncf.ValidationError):
+            SmoothQuant(ignored_scope=Scope(names=["non_existent_node"], validate=True)).get_statistic_points(
+                model, nncf_graph
+            )
