@@ -1,6 +1,6 @@
 torch==2.14.0
 transformers==5.15.1
-openvino==2026.5.0
+openvino==2026.5.1
 optimum-intel[openvino]==2.3.0
 optimum==2.3.0
 optimum-onnx @ git+https://github.com/AlexanderDokuchaev/optimum-onnx.git@fb968b220c9b3131c4f75d619a2aad1f28b25ae3
