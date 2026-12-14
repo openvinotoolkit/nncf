@@ -420,6 +420,10 @@ def main(argv) -> float:
         save_checkpoint(model, ckpt_file, model_state=not args.basic_init)
 
     del model
+
+    # Avoid hitting the torch.compile recompilation limit on export.
+    torch.compiler.reset()
+
     # Export the best tuned model to OpenVINO and evaluate it using LM-Evaluation-Harness.
     model_for_eval = export_to_openvino(args.pretrained, ckpt_file, ckpt_file.parent)
     ov_perplexity = measure_perplexity(model_for_eval, args.eval_seqlen, args.limit)
