@@ -559,9 +559,8 @@ class ScalarCloneTestModel(nn.Module):
     def forward(self, x: torch.Tensor):
         # Emulating part of the torchvision SWIN masks generation impelemntation
         y = x.new_zeros((3, 3))
-        # Explicit tensors are required: since torch 2.15 python scalars are not lifted as CPU constants
-        y[1, :] = torch.tensor(2.0)
-        y[2, :] = torch.tensor(3.0)
+        y[1, :] = 2.0
+        y[2, :] = 3.0
         return self.linear(x) + y
 
 

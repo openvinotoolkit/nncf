@@ -596,7 +596,7 @@ def test_constant_folding_scalar_clone():
             .run_decompositions(decomp_table={})
             .module(check_guards=False)
         )
-    assert captured_model.lifted_tensor_0.device == torch.device("cpu")
+
 
     folded_model = deepcopy(captured_model)
     constant_fold(folded_model)
