@@ -1,5 +1,5 @@
 torch==2.14.0
-datasets==5.1.0
+datasets==5.2.0
 openvino==2026.5.1
 optimum-intel==2.3.0
 optimum==2.3.0
