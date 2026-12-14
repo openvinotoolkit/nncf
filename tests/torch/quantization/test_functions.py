@@ -18,12 +18,15 @@ from torch.distributions.uniform import Uniform
 
 from nncf.common.quantization.structs import QuantizationScheme as QuantizationMode
 from nncf.common.utils.os import is_windows
-from nncf.torch.quantization import quantize_functions
 from nncf.torch.quantization.extensions import QuantizedFunctionsCPU
 from nncf.torch.quantization.extensions import QuantizedFunctionsCUDA
+from nncf.torch.quantization.quantize_functions import _asymmetric_quantize_lora
+from nncf.torch.quantization.quantize_functions import _symmetric_quantize_lora
 from nncf.torch.quantization.quantize_functions import asymmetric_quantize
+from nncf.torch.quantization.quantize_functions import asymmetric_quantize_lora
 from nncf.torch.quantization.quantize_functions import get_scale_zp_from_input_low_input_high
 from nncf.torch.quantization.quantize_functions import symmetric_quantize
+from nncf.torch.quantization.quantize_functions import symmetric_quantize_lora
 from nncf.torch.quantization.reference import ReferenceBackendType
 from nncf.torch.quantization.reference import ReferenceQuantize
 from nncf.torch.quantization.reference import ReferenceQuantizedFunctions
@@ -727,41 +730,54 @@ def test_reference_quantize_has_no_graph_breaks(
     )
 
 
+QUANTIZE_LORA_FUNCS = {
+    "asymmetric": (asymmetric_quantize_lora, _asymmetric_quantize_lora),
+    "symmetric": (symmetric_quantize_lora, _symmetric_quantize_lora),
+}
+
+
 def _get_quantize_lora_args(
-    mode: str, dtype: torch.dtype, weight_shape: tuple[int, int], param_shape: tuple[int, ...]
-) -> tuple[torch.Tensor, ...]:
+    mode: str,
+    param_shape: tuple[int, ...],
+    input_shape: tuple[int, ...],
+    weight_dtype: torch.dtype,
+    lora_dtype: torch.dtype,
+    device: str = "cpu",
+) -> tuple[object, ...]:
+    """
+    Returns all positional arguments of the `<mode>_quantize_lora` function for a 4x6 weight.
+    """
     generator = torch.Generator().manual_seed(0)
-    weight = torch.randn(weight_shape, generator=generator).to(dtype).requires_grad_()
-    lora_a = torch.randn((2, weight_shape[1]), generator=generator).to(dtype).requires_grad_()
-    lora_b = torch.randn((weight_shape[0], 2), generator=generator).to(dtype).requires_grad_()
+    # Coarse binary grids keep `weight + B @ A` exact in float16 and bfloat16, so its value does not depend on
+    # how torch.compile fuses the operations.
+    weight = (torch.randint(-24, 25, (4, 6), generator=generator) / 16).to(device, weight_dtype).requires_grad_()
+    lora_a = (torch.randint(-2, 3, (2, 6), generator=generator) / 2).to(device, lora_dtype).requires_grad_()
+    lora_b = (torch.randint(-2, 3, (4, 2), generator=generator) / 2).to(device, lora_dtype).requires_grad_()
+    # The ranges keep the grid values away from the middles of quanta.
     if mode == "asymmetric":
-        input_low = torch.full(param_shape, -1.0, requires_grad=True)
-        input_range = torch.full(param_shape, 2.0, requires_grad=True)
-        return weight, lora_a, lora_b, input_low, input_range
-    return weight, lora_a, lora_b, torch.full(param_shape, 1.0, requires_grad=True)
+        input_low = torch.full(param_shape, -1.1, device=device, requires_grad=True)
+        input_range = torch.full(param_shape, 2.3, device=device, requires_grad=True)
+        return weight, input_shape, lora_a, lora_b, input_low, input_range, 0, 15, 16, 1e-16
+    scale = torch.full(param_shape, 1.3, device=device)
+    scale[0] = -1.3
+    return weight, input_shape, lora_a, lora_b, scale.requires_grad_(), -8, 7, 16, 1e-16
 
 
 @pytest.mark.skipif(is_windows(), reason="torch.compile is not used on Windows")
 @pytest.mark.parametrize("mode", ["asymmetric", "symmetric"])
 @pytest.mark.parametrize("dtype", [torch.float32, torch.float16, torch.bfloat16], ids=str)
 @pytest.mark.parametrize(
-    ("weight_shape", "param_shape", "input_shape"),
-    [((4, 6), (4, 1), (4, 6)), ((4, 6), (1, 1), (4, 6)), ((4, 6), (4, 2, 1), (4, 2, 3))],
+    ("param_shape", "input_shape"),
+    [((4, 1), (4, 6)), ((1, 1), (4, 6)), ((4, 2, 1), (4, 2, 3))],
     ids=str,
 )
 def test_quantize_lora_has_no_graph_breaks(
-    mode: str,
-    dtype: torch.dtype,
-    weight_shape: tuple[int, int],
-    param_shape: tuple[int, ...],
-    input_shape: tuple[int, ...],
+    mode: str, dtype: torch.dtype, param_shape: tuple[int, ...], input_shape: tuple[int, ...]
 ) -> None:
     func_name = f"_{mode}_quantize_lora"
-    weight, lora_a, lora_b, *params = _get_quantize_lora_args(mode, dtype, weight_shape, param_shape)
-    level_low, level_high = (0, 15) if mode == "asymmetric" else (-8, 7)
-    args = (weight, input_shape, lora_a, lora_b, *params, level_low, level_high, 16, 1e-16)
+    wrapper = QUANTIZE_LORA_FUNCS[mode][1]
+    args = _get_quantize_lora_args(mode, param_shape, input_shape, dtype, dtype)
 
-    wrapper = getattr(quantize_functions, func_name)
     assert isinstance(wrapper, CompilationWrapper), f"{func_name} is expected to be wrapped by CompilationWrapper"
     torch._dynamo.reset()
     explanation = torch._dynamo.explain(wrapper._func)(*args)
@@ -777,29 +793,54 @@ def test_quantize_lora_has_no_graph_breaks(
 
 @pytest.mark.parametrize("mode", ["asymmetric", "symmetric"])
 @pytest.mark.parametrize(
-    ("weight_shape", "param_shape", "input_shape"),
-    [((4, 6), (4, 1), (4, 6)), ((4, 6), (4, 2, 1), (4, 2, 3))],
+    ("device", "weight_dtype", "lora_dtype"),
+    [
+        ("cpu", torch.float32, torch.float32),
+        *(
+            pytest.param("cuda", weight_dtype, lora_dtype, marks=pytest.mark.cuda)
+            for weight_dtype, lora_dtype in [
+                (torch.float32, torch.float32),
+                (torch.float32, torch.bfloat16),
+                (torch.float16, torch.float16),
+                (torch.float16, torch.bfloat16),
+                (torch.bfloat16, torch.bfloat16),
+            ]
+        ),
+    ],
     ids=str,
 )
+@pytest.mark.parametrize(("param_shape", "input_shape"), [((4, 1), (4, 6)), ((4, 2, 1), (4, 2, 3))], ids=str)
 def test_quantize_lora_compilation(
-    mode: str, weight_shape: tuple[int, int], param_shape: tuple[int, ...], input_shape: tuple[int, ...]
+    mode: str,
+    device: str,
+    weight_dtype: torch.dtype,
+    lora_dtype: torch.dtype,
+    param_shape: tuple[int, ...],
+    input_shape: tuple[int, ...],
 ) -> None:
-    public_func = getattr(quantize_functions, f"{mode}_quantize_lora")
-    wrapper = getattr(quantize_functions, f"_{mode}_quantize_lora")
-    level_low, level_high = (0, 15) if mode == "asymmetric" else (-8, 7)
+    if device == "cuda" and not torch.cuda.is_available():
+        pytest.skip("Skipping CUDA test cases for CPU only setups")
+    func, wrapper = QUANTIZE_LORA_FUNCS[mode]
+    torch._dynamo.reset()
 
     results = []
-    for func in (public_func, wrapper._func):
-        weight, lora_a, lora_b, *params = _get_quantize_lora_args(mode, torch.float32, weight_shape, param_shape)
-        output = func(weight, input_shape, lora_a, lora_b, *params, level_low, level_high, 16, 1e-16)
-        (output * torch.arange(output.numel()).reshape(output.shape)).sum().backward()
-        results.append([output.detach(), *get_grads([weight, lora_a, lora_b, *params])])
+    # Nothing is compiled under the "force_eager" stance, so the second run is the eager reference.
+    for stance in ("default", "force_eager"):
+        args = _get_quantize_lora_args(mode, param_shape, input_shape, weight_dtype, lora_dtype, device)
+        with torch.compiler.set_stance(stance):
+            output = func(*args)
+            (output * torch.arange(output.numel(), device=device).reshape(output.shape)).sum().backward()
+        assert output.dtype == weight_dtype
+        results.append([output.detach(), *(arg.grad for arg in args if isinstance(arg, torch.Tensor))])
 
     assert wrapper.is_compilation_successful == (not is_windows()), (
         f"_{mode}_quantize_lora was not compiled and silently fell back on the eager version"
     )
     for compiled, eager in zip(*results):
-        assert torch.allclose(compiled, eager, rtol=1e-5, atol=1e-6), "Compiled and eager results differ"
+        assert compiled.dtype == eager.dtype
+        assert torch.allclose(compiled.float(), eager.float(), rtol=1e-5, atol=1e-6), (
+            "Compiled and eager results differ"
+        )
 
 
 @pytest.mark.parametrize("dtype", [torch.float16, torch.float32], ids=str)
