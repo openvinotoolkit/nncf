@@ -583,9 +583,8 @@ def test_constant_folding():
     compare_nx_graph_with_reference(nx_graph, path_to_dot.as_posix())
 
 
-def test_constant_folding_scalar_clone(use_cuda):
-    if not use_cuda:
-        pytest.skip("Cuda-only test")
+@pytest.mark.cuda
+def test_constant_folding_scalar_clone():
     model = ScalarCloneTestModel().cuda()
 
     ex_input = torch.ones(model.INPUT_SIZE).cuda()
