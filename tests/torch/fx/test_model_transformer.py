@@ -597,7 +597,6 @@ def test_constant_folding_scalar_clone():
             .module(check_guards=False)
         )
 
-
     folded_model = deepcopy(captured_model)
     constant_fold(folded_model)
     assert torch.allclose(captured_model(ex_input), folded_model(ex_input))
