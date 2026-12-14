@@ -1,5 +1,5 @@
 transformers==5.15.1
-datasets==5.1.0
+datasets==5.2.0
 openvino==2026.5.1
 torch==2.14.0
 torchvision==0.29.0
