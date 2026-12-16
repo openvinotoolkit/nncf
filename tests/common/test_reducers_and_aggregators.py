@@ -11,6 +11,7 @@
 
 from abc import abstractmethod
 from collections import deque
+from collections.abc import Callable
 from dataclasses import dataclass
 from functools import partial
 from itertools import product
@@ -338,6 +339,77 @@ class TemplateTestReducersAggregators:
         assert aggregator._collected_samples == 1
         aggregated = aggregator.aggregate()
         assert fns.allclose(aggregated, self.get_nncf_tensor(input_))
+
+    @pytest.fixture(params=[(0,), (0, 1), (0, 3), (0, 4), (0, 1, 4), (0, 2, 4)], ids=str)
+    def aggregation_axes(self, request: pytest.FixtureRequest) -> AggregationAxes:
+        return request.param
+
+    @pytest.fixture
+    def aggregation_samples(self) -> np.ndarray:
+        return np.random.default_rng(0).uniform(1, 100, size=(3, 2, 3, 4, 5)).astype(np.float32)
+
+    @pytest.mark.parametrize(
+        "aggregator_cls,reference_fn",
+        [
+            (MinAggregator, np.min),
+            (MaxAggregator, np.max),
+            (MeanAggregator, np.mean),
+            (MedianAggregator, np.median),
+            (MeanNoOutliersAggregator, np.nanmean),
+            (MedianNoOutliersAggregator, np.nanmedian),
+        ],
+    )
+    def test_aggregation_axes(
+        self,
+        aggregator_cls: type,
+        reference_fn: Callable[..., np.ndarray],
+        aggregation_axes: AggregationAxes,
+        aggregation_samples: np.ndarray,
+    ) -> None:
+        samples = aggregation_samples
+        if aggregator_cls in (MeanNoOutliersAggregator, MedianNoOutliersAggregator):
+            aggregator = aggregator_cls(aggregation_axes=aggregation_axes, quantile=default_test_quantile)
+            bounds = [default_test_quantile, 1 - default_test_quantile]
+            low, high = np.quantile(samples, bounds, axis=aggregation_axes, keepdims=True)
+            samples = np.where((samples < low) | (samples > high), np.nan, samples)
+        else:
+            aggregator = aggregator_cls(aggregation_axes=aggregation_axes)
+        for sample in aggregation_samples:
+            aggregator.register_reduced_input(self.get_nncf_tensor(sample, Dtype.FLOAT))
+
+        actual = aggregator.aggregate()
+        ref = reference_fn(samples, axis=aggregation_axes, keepdims=True)[0]
+        assert actual.shape == ref.shape
+        assert fns.allclose(actual, self.get_nncf_tensor(ref, Dtype.FLOAT))
+
+    def test_percentile_aggregation_axes(
+        self, aggregation_axes: AggregationAxes, aggregation_samples: np.ndarray
+    ) -> None:
+        percentiles = [5.0, 50.0, 95.0]
+        aggregator = PercentileAggregator(percentiles_to_collect=percentiles, aggregation_axes=aggregation_axes)
+        for sample in aggregation_samples:
+            aggregator.register_reduced_input(self.get_nncf_tensor(sample, Dtype.FLOAT))
+
+        actual = aggregator.aggregate()
+        assert actual.keys() == set(percentiles)
+        for percentile in percentiles:
+            ref = np.percentile(aggregation_samples, percentile, axis=aggregation_axes, keepdims=True)[0]
+            assert actual[percentile].shape == ref.shape
+            assert fns.allclose(actual[percentile], self.get_nncf_tensor(ref, Dtype.FLOAT))
+
+    def test_mad_aggregation_axes(self, aggregation_axes: AggregationAxes, aggregation_samples: np.ndarray) -> None:
+        aggregator = MedianAbsoluteDeviationAggregator(aggregation_axes=aggregation_axes)
+        for sample in aggregation_samples:
+            aggregator.register_reduced_input(self.get_nncf_tensor(sample, Dtype.FLOAT))
+
+        actual = aggregator.aggregate()
+        median = np.median(aggregation_samples, axis=aggregation_axes, keepdims=True)
+        mad = np.median(np.abs(aggregation_samples - median), axis=aggregation_axes, keepdims=True)
+        refs = {"median_values": median[0], "mad_values": mad[0]}
+        assert actual.keys() == refs.keys()
+        for key, ref in refs.items():
+            assert actual[key].shape == ref.shape
+            assert fns.allclose(actual[key], self.get_nncf_tensor(ref, Dtype.FLOAT))
 
     @pytest.mark.parametrize(
         "offline_aggregators_test_desc",
