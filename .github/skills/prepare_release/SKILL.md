@@ -1,6 +1,6 @@
 ---
 name: prepare-release
-description: Run NNCF pre-release activities - create the release branch, switch the release branch to the OpenVINO release candidate, trigger conformance and examples workflows, open the release notes PR, and bump the version in develop.
+description: Run NNCF pre-release activities.
 ---
 
 # Prepare NNCF release
@@ -12,6 +12,7 @@ description: Run NNCF pre-release activities - create the release branch, switch
 - `src/nncf/version.py` - `__version__ = "X.Y.Z"`, the version being released.
 - `constraints.txt`, `**/requirements*.txt`, `pyproject.toml` - OpenVINO pins.
 - `docs/Installation.md` - "Corresponding versions" table.
+- `ReleaseNotes.md` - release notes for the new version.
 - `.github/skills/prepare_release/set_openvino_version.sh` - helper that rewrites all OpenVINO pins.
 - `.github/skills/generate_release_notes/SKILL.md` - release notes skill used in step 4.
 - `.github/pull_request_template.md` - body template for every PR.
@@ -34,6 +35,8 @@ description: Run NNCF pre-release activities - create the release branch, switch
 ## Execution Logic
 
 Confirm with the user before every `git push` and `gh pr create`. Stop and report if any step fails.
+Before each commit, review `git diff HEAD -- <paths>` using the commit's paths. Stop if they contain
+unrelated changes: `--only` commits the full working-tree contents of each selected file.
 
 ### Step 0 - Sync develop
 
@@ -88,10 +91,12 @@ The branch must exist on `origin` before step 4: the release notes skill compare
     | `develop` | `2026.4.1` | ...  ->  | `3.5.0`   | `2026.5.0` | ...
     ```
 
-4. Review `git --no-pager diff`, then commit and open the PR against the release branch:
+4. Commit the OpenVINO updates and open the PR against the release branch:
 
     ```bash
-    git commit -am "[release_v${SHORT}] OpenVINO ${OV_VERSION}"
+    mapfile -d '' -t OV_REQUIREMENTS < <(git grep -lz '^openvino==' -- '**/requirements*.txt')
+    git commit --only -m "[release_v${SHORT}] OpenVINO ${OV_VERSION}" -- \
+      constraints.txt "${OV_REQUIREMENTS[@]}" pyproject.toml docs/Installation.md
     git push FORK r${SHORT}/ov_${OV_VERSION//./_}
     gh pr create -R openvinotoolkit/nncf -B release_v${SHORT} -H <fork_owner>:r${SHORT}/ov_${OV_VERSION//./_} \
       -t "[release_v${SHORT}] OpenVINO ${OV_VERSION}" -F <body_file>
@@ -122,7 +127,7 @@ git switch -c r${SHORT}/release_notes release_v${SHORT}
 Follow `.github/skills/generate_release_notes/SKILL.md` to update `ReleaseNotes.md`, then:
 
 ```bash
-git commit -am "Release notes for NNCF v${VERSION}"
+git commit --only -m "Release notes for NNCF v${VERSION}" -- ReleaseNotes.md
 git push FORK r${SHORT}/release_notes
 gh pr create -R openvinotoolkit/nncf -B release_v${SHORT} -H <fork_owner>:r${SHORT}/release_notes \
   -t "[release_v${SHORT}] Release notes for NNCF v${VERSION}" -F <body_file>
@@ -139,7 +144,7 @@ different next version is required.
 ```bash
 git switch -c bump_nncf_version_${SHORT} origin/develop
 sed -i "s/^__version__ = \".*\"/__version__ = \"${NEXT_VERSION}\"/" src/nncf/version.py
-git commit -am "Bump Version to ${NEXT_VERSION}"
+git commit --only -m "Bump Version to ${NEXT_VERSION}" -- src/nncf/version.py
 git push FORK bump_nncf_version_${SHORT}
 gh pr create -R openvinotoolkit/nncf -B develop -H <fork_owner>:bump_nncf_version_${SHORT} \
   -t "Bump Version to ${NEXT_VERSION}" -F <body_file>
