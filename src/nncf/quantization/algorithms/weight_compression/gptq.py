@@ -299,8 +299,10 @@ class GPTQ:
         hessian = fns.linalg.cholesky(hessian, upper=True)
         hessian_inv = hessian
 
-        for i1 in range(0, columns, self._block_size):
-            i2 = min(i1 + self._block_size, columns)
+        i1 = 0
+        while i1 < columns:
+            next_group_end = ((i1 // group_size) + 1) * group_size
+            i2 = min(i1 + self._block_size, next_group_end, columns)
             count = i2 - i1
 
             weight_block = weight_tensor[:, i1:i2].clone()
@@ -365,6 +367,7 @@ class GPTQ:
             losses[:, i1:i2] = loss_block / 2
 
             weight_tensor[:, i2:] -= fns.matmul(error_block, hessian_inv[i1:i2, i2:])
+            i1 = i2
 
         quantized_tensor = quantized_tensor.reshape(weight_tensor.shape).astype(weight_tensor.dtype)
 
