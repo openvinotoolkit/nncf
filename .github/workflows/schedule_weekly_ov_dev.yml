@@ -85,3 +85,23 @@ jobs:
       skip_windows: true
       skip_gpu: true
       nightly_openvino_version: ${{ needs.ov-version.outputs.version }}
+
+  conformance-ptq:
+    needs: ov-version
+    if: github.repository_owner == 'openvinotoolkit'
+    uses: ./.github/workflows/conformance_ptq.yml
+    with:
+      pr_num: ${{ inputs.pr_num }}
+      nightly_openvino_version: ${{ needs.ov-version.outputs.version }}
+    secrets:
+      HF_TOKEN: ${{ secrets.HF_TOKEN }}
+
+  conformance-wc:
+    needs: ov-version
+    if: github.repository_owner == 'openvinotoolkit'
+    uses: ./.github/workflows/conformance_weight_compression.yml
+    with:
+      pr_num: ${{ inputs.pr_num }}
+      nightly_openvino_version: ${{ needs.ov-version.outputs.version }}
+    secrets:
+      HF_TOKEN: ${{ secrets.HF_TOKEN }}
