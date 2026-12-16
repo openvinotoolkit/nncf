@@ -18,7 +18,25 @@ env:
   UV_PRERELEASE: 'allow'
 
 jobs:
+  ov-version:
+    name: Get OpenVINO nightly version
+    if: github.repository_owner == 'openvinotoolkit'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - name: Get latest nightly version
+        id: version
+        run: |
+          OV_VERSION=$(curl -sL ${UV_EXTRA_INDEX_URL}/openvino/ | grep -oE 'openvino-[0-9]+\.[0-9]+\.[0-9]+\.dev[0-9]+' | sort -uV | sed 's/openvino-//' | tail -n 1)
+          [[ -n "${OV_VERSION}" ]]
+          echo "OpenVINO nightly version: ${OV_VERSION}"
+          echo "version=${OV_VERSION}" >> "$GITHUB_OUTPUT"
+          echo "### OpenVINO nightly version: \`${OV_VERSION}\`" >> "$GITHUB_STEP_SUMMARY"
+
   openvino:
+    needs: ov-version
     if: github.repository_owner == 'openvinotoolkit'
     runs-on: ubuntu-latest-8-cores
     timeout-minutes: 40
@@ -36,8 +54,10 @@ jobs:
           python-version: '3.12'
       - name: Install uv
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-      - name: Allow nightly OpenVINO
-        run: python .github/scripts/override_constraints.py 'openvino>=0'
+      - name: Pin nightly OpenVINO
+        env:
+          OV_VERSION: ${{ needs.ov-version.outputs.version }}
+        run: python .github/scripts/override_constraints.py "openvino==${OV_VERSION}"
       - name: Install NNCF and OpenVINO test requirements
         run: make install-openvino
       - name: Print installed modules
@@ -53,3 +73,44 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
       - name: Run OpenVINO tests
         run: make test-openvino
+
+  examples:
+    name: Test examples [${{ matrix.group }}/3]
+    needs: ov-version
+    if: github.repository_owner == 'openvinotoolkit'
+    runs-on: ubuntu-latest-16-cores
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [1, 2, 3]
+    env:
+      TQDM_DISABLE: 1
+    steps:
+      - name: CPU Info
+        run: awk 'BEGIN{RS=""} END{print}' /proc/cpuinfo
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.pr_num != '' && format('refs/pull/{0}/head', inputs.pr_num) || github.ref }}
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - name: Install uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - name: Pin nightly OpenVINO
+        env:
+          OV_VERSION: ${{ needs.ov-version.outputs.version }}
+        run: .github/skills/prepare_release/set_openvino_version.sh "${OV_VERSION}"
+      - name: Install test requirements
+        run: make install-examples
+      - name: Print installed modules
+        run: pip list
+      - name: Run examples test scope
+        run: |
+          python -m pytest -s -ra tests/cross_fw/examples \
+            -m 'not cuda' \
+            -k openvino \
+            --durations-path=tests/cross_fw/examples/test_durations.json \
+            --splitting-algorithm=least_duration \
+            --splits 3 \
+            --group ${{ matrix.group }}
