@@ -8,38 +8,21 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
+
+import numpy as np
 import pytest
 import torch
 
 from nncf.tensor import Tensor
-from nncf.tensor import TensorDataType
 from nncf.tensor.definitions import TensorBackend
 from nncf.tensor.definitions import TensorDeviceType
-from tests.cross_fw.test_templates.template_test_nncf_tensor import TemplateTestNNCFTensorOperators
+from tests.cross_fw.test_templates.template_test_nncf_tensor_vs_numpy import TemplateTestNNCFTensorVsNumpy
 
 
-def cast_to(x: torch.Tensor, dtype: TensorDataType) -> torch.Tensor:
-    if dtype is TensorDataType.float32:
-        return x.type(torch.float32)
-    if dtype is TensorDataType.float16:
-        return x.type(torch.float16)
-    if dtype is TensorDataType.int32:
-        return x.type(torch.int32)
-    raise NotImplementedError
-
-
-class TestPTNNCFTensorOperators(TemplateTestNNCFTensorOperators):
+class TestPTNNCFTensorVsNumpy(TemplateTestNNCFTensorVsNumpy):
     @staticmethod
-    def to_tensor(x):
+    def to_tensor(x: np.ndarray) -> torch.Tensor:
         return torch.tensor(x)
-
-    @staticmethod
-    def to_cpu(x):
-        return x
-
-    @staticmethod
-    def cast_to(x: torch.Tensor, dtype: TensorDataType) -> torch.Tensor:
-        return cast_to(x, dtype)
 
     @staticmethod
     def backend() -> TensorBackend:
@@ -52,22 +35,10 @@ class TestPTNNCFTensorOperators(TemplateTestNNCFTensorOperators):
 
 @pytest.mark.cuda
 @pytest.mark.skipif(not torch.cuda.is_available(), reason="Skipping for CPU-only setups")
-class TestCudaPTNNCFTensorOperators(TemplateTestNNCFTensorOperators):
+class TestCudaPTNNCFTensorVsNumpy(TemplateTestNNCFTensorVsNumpy):
     @staticmethod
-    def to_tensor(x):
+    def to_tensor(x: np.ndarray) -> torch.Tensor:
         return torch.tensor(x).cuda()
-
-    @staticmethod
-    def to_cpu(x):
-        return x.cpu()
-
-    @staticmethod
-    def cast_to(x: torch.Tensor, dtype: TensorDataType) -> torch.Tensor:
-        return cast_to(x, dtype)
-
-    def test_device(self):
-        tensor = Tensor(self.to_tensor([1]))
-        assert tensor.device == TensorDeviceType.GPU
 
     @staticmethod
     def backend() -> TensorBackend:
@@ -76,3 +47,7 @@ class TestCudaPTNNCFTensorOperators(TemplateTestNNCFTensorOperators):
     @staticmethod
     def device() -> TensorDeviceType:
         return TensorDeviceType.GPU
+
+    def test_device(self) -> None:
+        tensor = Tensor(self.to_tensor(np.array([1])))
+        assert tensor.device == TensorDeviceType.GPU
