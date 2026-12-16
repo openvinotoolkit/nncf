@@ -33,7 +33,18 @@ jobs:
           [[ -n "${OV_VERSION}" ]]
           echo "OpenVINO nightly version: ${OV_VERSION}"
           echo "version=${OV_VERSION}" >> "$GITHUB_OUTPUT"
-          echo "### OpenVINO nightly version: \`${OV_VERSION}\`" >> "$GITHUB_STEP_SUMMARY"
+      - name: Summarize OpenVINO version
+        env:
+          OV_VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          {
+            printf '### OpenVINO nightly version: `%s`\n' "${OV_VERSION}"
+            printf '\n### OpenVINO install command\n\n```text\n'
+            printf 'pip install --pre --extra-index-url %s \\\n' "${UV_EXTRA_INDEX_URL}"
+            printf '  openvino==%s \\\n' "${OV_VERSION}"
+            printf '  openvino-tokenizers\n'
+            printf '```\n'
+          } >> "$GITHUB_STEP_SUMMARY"
 
   openvino:
     needs: ov-version
@@ -62,15 +73,6 @@ jobs:
         run: make install-openvino
       - name: Print installed modules
         run: pip list
-      - name: Summarize OpenVINO version
-        run: |
-          {
-            printf '### OpenVINO install command\n\n```text\n'
-            printf 'pip install --extra-index-url https://storage.openvinotoolkit.org/simple/wheels/nightly \\\n'
-            printf '  openvino==%s \\\n' "$(pip list | awk '$1 == "openvino" {print $2}')"
-            printf '  openvino-tokenizers==%s\n' "$(pip list | awk '$1 == "openvino-tokenizers" {print $2}')"
-            printf '```\n'
-          } >> "$GITHUB_STEP_SUMMARY"
       - name: Run OpenVINO tests
         run: make test-openvino
 
