@@ -21,6 +21,10 @@ on:
         description: 'Skip tests on GPU'
         type: boolean
         default: false
+      nightly_openvino_version:
+        description: 'OpenVINO version to pin in requirements'
+        type: string
+        default: ''
   workflow_dispatch:
     inputs:
       pr_num:
@@ -37,6 +41,9 @@ on:
         description: 'Skip tests on GPU'
         type: boolean
         default: false
+      nightly_openvino_version:
+        description: 'OpenVINO version to pin in requirements'
+        default: ''
 
 defaults:
   run:
@@ -44,6 +51,7 @@ defaults:
 
 env:
   PYTEST_ARGS: ${{ inputs.pytest_args || '' }}
+  NIGHTLY_OPENVINO_VERSION: ${{ inputs.nightly_openvino_version || '' }}
   TQDM_DISABLE: 1
   RESULT_XML: "pytest-results.xml"
   PYTHON_VERSION: "3.12"
@@ -66,6 +74,9 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: ${{ env.PYTHON_VERSION }}
+      - name: Pin OpenVINO version
+        if: env.NIGHTLY_OPENVINO_VERSION != ''
+        run: .github/skills/prepare_release/set_openvino_version.sh "${NIGHTLY_OPENVINO_VERSION}"
       - name: Install test requirements
         run: |
           pip install -r tests/cross_fw/examples/requirements.txt
@@ -122,6 +133,9 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: ${{ env.PYTHON_VERSION }}
+      - name: Pin OpenVINO version
+        if: env.NIGHTLY_OPENVINO_VERSION != ''
+        run: .github/skills/prepare_release/set_openvino_version.sh "${NIGHTLY_OPENVINO_VERSION}"
       - name: Install test requirements
         run: |
           pip install -r tests/cross_fw/examples/requirements.txt
@@ -170,6 +184,9 @@ jobs:
         with:
           python-version: ${{ env.PYTHON_VERSION }}
       - uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756 # v1.13.0
+      - name: Pin OpenVINO version
+        if: env.NIGHTLY_OPENVINO_VERSION != ''
+        run: .github/skills/prepare_release/set_openvino_version.sh "${NIGHTLY_OPENVINO_VERSION}"
       - name: Install NNCF and test requirements
         run: |
           pip install -r tests/cross_fw/examples/requirements.txt

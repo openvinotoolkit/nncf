@@ -75,42 +75,11 @@ jobs:
         run: make test-openvino
 
   examples:
-    name: Test examples [${{ matrix.group }}/3]
     needs: ov-version
     if: github.repository_owner == 'openvinotoolkit'
-    runs-on: ubuntu-latest-16-cores
-    timeout-minutes: 60
-    strategy:
-      fail-fast: false
-      matrix:
-        group: [1, 2, 3]
-    env:
-      TQDM_DISABLE: 1
-    steps:
-      - name: CPU Info
-        run: awk 'BEGIN{RS=""} END{print}' /proc/cpuinfo
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ inputs.pr_num != '' && format('refs/pull/{0}/head', inputs.pr_num) || github.ref }}
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: '3.12'
-      - name: Install uv
-        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-      - name: Pin nightly OpenVINO
-        env:
-          OV_VERSION: ${{ needs.ov-version.outputs.version }}
-        run: .github/skills/prepare_release/set_openvino_version.sh "${OV_VERSION}"
-      - name: Install test requirements
-        run: make install-examples
-      - name: Print installed modules
-        run: pip list
-      - name: Run examples test scope
-        run: |
-          python -m pytest -s -ra tests/cross_fw/examples \
-            -m 'not cuda' \
-            -k openvino \
-            --durations-path=tests/cross_fw/examples/test_durations.json \
-            --splitting-algorithm=least_duration \
-            --splits 3 \
-            --group ${{ matrix.group }}
+    uses: ./.github/workflows/examples.yml
+    with:
+      pr_num: ${{ inputs.pr_num }}
+      skip_windows: true
+      skip_gpu: true
+      nightly_openvino_version: ${{ needs.ov-version.outputs.version }}
