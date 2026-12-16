@@ -488,6 +488,26 @@ class TemplateTestReducersAggregators:
         ret_val = aggregator.aggregate()
         assert fns.allclose(ret_val, self.get_nncf_tensor(refs))
 
+    @pytest.mark.parametrize("aggregator_cls", [MeanNoOutliersAggregator, MedianNoOutliersAggregator])
+    def test_no_outliers_aggregators_non_leading_axes(self, aggregator_cls):
+        # Aggregation over (0, 2) keeps axis 1, which is not the last one. The outlier
+        # thresholds must line up with axis 1 instead of being broadcast along the last axis.
+        rng = np.random.default_rng(0)
+        samples = rng.normal(size=(3, 3, 5)).astype(np.float32)
+        samples[0, 0, 0] = 100.0
+        quantile = 0.1
+        aggregator = aggregator_cls(aggregation_axes=(0, 2), quantile=quantile)
+        for sample in samples:
+            aggregator.register_reduced_input(self.get_nncf_tensor(sample))
+
+        per_channel = np.moveaxis(samples, 1, 0).reshape(3, -1)
+        low, high = np.quantile(per_channel, [quantile, 1 - quantile], axis=1, keepdims=True)
+        masked = np.ma.array(per_channel, mask=(per_channel < low) | (high < per_channel))
+        ref_fn = np.ma.mean if aggregator_cls is MeanNoOutliersAggregator else np.ma.median
+        ref = np.asarray(ref_fn(masked, axis=1)).reshape(3, 1)
+
+        assert fns.allclose(aggregator.aggregate(), self.get_nncf_tensor(ref))
+
     @pytest.fixture(
         name="MAD_percentile_aggregator_cls",
         params=[
