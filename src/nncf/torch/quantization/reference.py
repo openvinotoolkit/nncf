@@ -21,34 +21,6 @@ from nncf.torch.utils import CompilationWrapper
 GeneralizedTensor = TypeVar("GeneralizedTensor", torch.Tensor, np.ndarray)
 
 
-def fp32_accum_wrapper(func):
-    def wrapper(tensor_to_sum, ret_tensor):
-        half = tensor_to_sum.dtype == np.float16
-        if half:
-            tensor_to_sum = tensor_to_sum.astype(np.float32)
-        retval = func(tensor_to_sum, ret_tensor)
-        if half:
-            retval = retval.astype(np.float16)
-        return retval
-
-    return wrapper
-
-
-@fp32_accum_wrapper
-def sum_like(tensor_to_sum, ref_tensor):
-    """Warning: may modify tensor_to_sum"""
-    if ref_tensor.size == 1:
-        return tensor_to_sum.sum()
-
-    for dim, size in enumerate(ref_tensor.shape):
-        if size == 1:
-            if isinstance(tensor_to_sum, np.ndarray):
-                tensor_to_sum = tensor_to_sum.sum(dim, keepdims=True)
-            else:
-                tensor_to_sum = tensor_to_sum.sum(dim, keepdim=True)
-    return tensor_to_sum
-
-
 class ReferenceBackendType(Enum):
     NUMPY = "numpy"
     TORCH = "torch"
@@ -78,6 +50,30 @@ class ReferenceQuantize:
         if self.backend is np:
             return np.reciprocal(tensor)
         return torch.reciprocal(tensor)
+
+    def _sum_like(self, tensor_to_sum: GeneralizedTensor, ref_tensor: GeneralizedTensor) -> GeneralizedTensor:
+        """
+        Sums the tensor over the dimensions in which the reference tensor has size 1.
+        Half precision tensors are accumulated in float32.
+
+        :param tensor_to_sum: Tensor to reduce.
+        :param ref_tensor: Tensor whose shape defines the reduced dimensions.
+        :return: Reduced tensor with the dtype of `tensor_to_sum`.
+        """
+        dims = tuple(dim for dim, size in enumerate(ref_tensor.shape) if size == 1)
+        dtype = tensor_to_sum.dtype
+        if self.backend is np:
+            accum_dtype = np.float32 if dtype == np.float16 else None
+            if ref_tensor.size == 1:
+                return tensor_to_sum.sum(dtype=accum_dtype).astype(dtype)
+            return tensor_to_sum.sum(axis=dims, keepdims=True, dtype=accum_dtype).astype(dtype)
+
+        accum_dtype = torch.float32 if dtype in (torch.float16, torch.bfloat16) else None
+        if ref_tensor.numel() == 1:
+            return tensor_to_sum.sum(dtype=accum_dtype).reshape(ref_tensor.shape).to(dtype)
+        if not dims:
+            return tensor_to_sum
+        return tensor_to_sum.sum(dim=dims, keepdim=True, dtype=accum_dtype).to(dtype)
 
     def forward(
         self, input_: GeneralizedTensor, input_low: GeneralizedTensor, input_range: GeneralizedTensor, levels: int
@@ -114,12 +110,12 @@ class ReferenceQuantize:
         output = self.forward(input_, input_low, input_range, levels)
         err = (output - input_) * self._reciprocal(input_range * range_sign)
         grad_range = grad_output * (err * mask_in + range_sign * (level_low / level_high) * mask_lo + mask_hi)
-        grad_range = sum_like(grad_range, input_range)
+        grad_range = self._sum_like(grad_range, input_range)
 
         grad_input = grad_output * mask_in
 
         grad_low = grad_output * (mask_hi + mask_lo)
-        grad_low = sum_like(grad_low, input_low)
+        grad_low = self._sum_like(grad_low, input_low)
         return [grad_input, grad_low, grad_range]
 
     def tune_range(
