@@ -711,17 +711,16 @@ def _move_axes_flatten_cat(
     tensor_shape = list(tensor_list[0].shape)
 
     # Transpose dims to move aggregation axes forward
-    transpose_dims = list(range(len(tensor_shape)))
-    for idx, axis in enumerate(aggregation_axes):
-        transpose_dims[axis], transpose_dims[idx] = transpose_dims[idx], transpose_dims[axis]
+    retained_axes = tuple(dim for dim in range(len(tensor_shape)) if dim not in aggregation_axes)
+    transpose_dims = aggregation_axes + retained_axes
 
     # Shape to flatten aggregation axes
-    reshape_shape = [-1] + [tensor_shape[dim] for dim in transpose_dims][len(aggregation_axes) :]
+    reshape_shape = (-1, *(tensor_shape[dim] for dim in retained_axes))
 
     reshaped_tensors = []
     for tensor in tensor_list:
-        transposed_t = fns.transpose(tensor, tuple(transpose_dims))
-        reshaped_tensors.append(fns.reshape(transposed_t, tuple(reshape_shape)))
+        transposed_t = fns.transpose(tensor, transpose_dims)
+        reshaped_tensors.append(fns.reshape(transposed_t, reshape_shape))
 
     shape_after_aggregation = tuple(1 if idx in aggregation_axes else dim for idx, dim in enumerate(tensor_shape))
     return fns.concatenate(reshaped_tensors, axis=0), shape_after_aggregation
@@ -792,7 +791,9 @@ class NoOutliersAggregatorBase(OfflineAggregatorBase, ABC):
         self._quantile = quantile
 
     def _aggregation_fn(self, stacked_value: Tensor, axis: AggregationAxes, keepdims: bool) -> Tensor:
-        low_values, high_values = fns.quantile(stacked_value, q=[self._quantile, 1 - self._quantile], axis=axis)
+        low_values, high_values = fns.quantile(
+            stacked_value, q=[self._quantile, 1 - self._quantile], axis=axis, keepdims=True
+        )
         outliers_mask = fns.logical_or(stacked_value < low_values, high_values < stacked_value)
         aggregated = self._masked_aggregation_fn(
             stacked_samples=stacked_value,
