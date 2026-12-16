@@ -16,11 +16,19 @@ import onnx
 import pytest
 import torch
 
+from onnx import TensorProto
+from onnx import helper
+
+import nncf
+from nncf import Scope
 from nncf.onnx.graph.metatypes.groups import MATMUL_METATYPES
 from nncf.onnx.graph.metatypes.onnx_metatypes import ONNXConvolutionMetatype
 from nncf.onnx.graph.metatypes.onnx_metatypes import ONNXMatMulMetatype
 from nncf.onnx.graph.nncf_graph_builder import ONNXLayerAttributes
 from nncf.onnx.graph.onnx_helper import get_tensor_value
+from nncf.parameters import ModelType
+from nncf.quantization.algorithms.post_training.pipeline import create_ptq_pipeline
+from nncf.quantization.algorithms.smooth_quant.algorithm import SmoothQuant
 from nncf.quantization.algorithms.smooth_quant.onnx_backend import ONNXSmoothQuantAlgoBackend
 from tests.cross_fw.test_templates.helpers import ConvTestModel
 from tests.cross_fw.test_templates.helpers import LinearMultiShapeModel
@@ -152,3 +160,46 @@ class TestONNXSQAlgorithm(TemplateTestSQAlgorithm):
     @staticmethod
     def get_matmul_metatype():
         return MATMUL_METATYPES
+
+
+def test_ptq_pipeline_passes_ignored_scope_to_smooth_quant():
+    default_pipeline = create_ptq_pipeline(model_type=ModelType.TRANSFORMER)
+    default_sq = default_pipeline.pipeline_steps[0][0]
+    assert isinstance(default_sq, SmoothQuant)
+    assert default_sq._ignored_scope == Scope()
+
+    scope = Scope(names=["mm_0"])
+    pipeline = create_ptq_pipeline(model_type=ModelType.TRANSFORMER, ignored_scope=scope)
+    sq_algo = pipeline.pipeline_steps[0][0]
+    assert isinstance(sq_algo, SmoothQuant)
+    assert sq_algo._ignored_scope == scope
+
+
+def test_ignored_scope_skips_shared_identity_weight_matmuls():
+    weight = np.ones((4, 4), dtype=np.float32)
+    w_init = helper.make_tensor("W", TensorProto.FLOAT, [4, 4], weight.flatten().tolist())
+    id_0 = helper.make_node("Identity", inputs=["W"], outputs=["w_0"], name="id_0")
+    id_1 = helper.make_node("Identity", inputs=["W"], outputs=["w_1"], name="id_1")
+    mm_0 = helper.make_node("MatMul", inputs=["x", "w_0"], outputs=["y_0"], name="mm_0")
+    mm_1 = helper.make_node("MatMul", inputs=["x", "w_1"], outputs=["y_1"], name="mm_1")
+    add = helper.make_node("Add", inputs=["y_0", "y_1"], outputs=["y"], name="add")
+
+    graph_def = helper.make_graph(
+        [id_0, id_1, mm_0, mm_1, add],
+        "shared_identity_matmul",
+        [helper.make_tensor_value_info("x", TensorProto.FLOAT, [1, 4])],
+        [helper.make_tensor_value_info("y", TensorProto.FLOAT, [1, 4])],
+        initializer=[w_init],
+    )
+    model = helper.make_model(graph_def, opset_imports=[helper.make_opsetid("", 13)])
+    nncf_graph = nncf.build_graph(model)
+
+    unscoped_stats = SmoothQuant().get_statistic_points(model, nncf_graph)
+    assert len(list(unscoped_stats.values())) > 0
+
+    algo = SmoothQuant(ignored_scope=Scope(names=["mm_0", "mm_1"]))
+    stat_points = algo.get_statistic_points(model, nncf_graph)
+    assert len(list(stat_points.values())) == 0
+
+    transformed_model = algo.apply(model, nncf_graph, stat_points)
+    assert [n.name for n in transformed_model.graph.node] == ["id_0", "id_1", "mm_0", "mm_1", "add"]
