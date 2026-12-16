@@ -6,4 +6,4 @@ optimum-onnx @ git+https://github.com/AlexanderDokuchaev/optimum-onnx.git@fb968b
 transformers==5.15.1
 onnx==1.23.0
 onnxruntime==1.24.3
-torch==2.14.0
+torch==2.15.0

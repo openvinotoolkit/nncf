@@ -1,5 +1,5 @@
 tensorboard==2.20.0
-torch==2.14.0
+torch==2.15.0
 openvino==2026.5.1
 optimum-intel==2.3.0
 optimum==2.3.0
