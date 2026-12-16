@@ -4,5 +4,6 @@ openvino==2026.5.1
 optimum-intel==2.3.0
 optimum==2.3.0
 transformers==5.15.1
+tokenizers==0.22.2
 onnx==1.23.0
 torch==2.15.0
