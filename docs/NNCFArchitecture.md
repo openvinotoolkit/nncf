@@ -21,12 +21,15 @@ It is built both for the original, unmodified model, and for the model with comp
 
 Algorithms infer the model on the calibration dataset through `OVNativeEngine`, which is created by `EngineFactory` or directly by the OpenVINO-specific code.
 `OVNativeEngine` compiles the model for the device returned by `nncf.openvino.get_calibration_device()`: the value passed to `nncf.openvino.set_calibration_device()`, otherwise the `NNCF_OV_CALIBRATION_DEVICE` environment variable, otherwise `CPU`.
+
+To get all devices available in the current OpenVINO runtime, use `ov.Core().available_devices` in Python. This returns the devices detected by OpenVINO, for example, `CPU`, `GPU.0`, or `NPU`, depending on the hardware and installed plugins. Note that device availability does not guarantee that a particular model can be compiled for that device.
+
 The device is resolved inside the engine, so the common algorithm code does not pass it explicitly.
 
 The following inference does not go through `OVNativeEngine` and always runs on `CPU`:
 
-- Model validation and ranking in `nncf.quantize_with_accuracy_control` (`OVPreparedModel`).
-- Computations over the weights in `nncf.compress_weights` (`nncf.openvino.optimized_functions`).
+- Model validation and ranking in `nncf.quantize_with_accuracy_control()` (`OVPreparedModel`).
+- Computations over the weights in `nncf.compress_weights()` (`nncf.openvino.optimized_functions`).
 
 Usage:
 
