@@ -13,6 +13,10 @@ on:
         description: 'Pytest arguments'
         type: string
         default: ''
+      nightly_openvino_version:
+        description: 'OpenVINO version to pin in requirements'
+        type: string
+        default: ''
     secrets:
       HF_TOKEN:
         required: false
@@ -24,6 +28,10 @@ on:
         default: ''
       pytest_args:
         description: 'Pytest arguments'
+        type: string
+        default: ''
+      nightly_openvino_version:
+        description: 'OpenVINO version to pin in requirements'
         type: string
         default: ''
 
@@ -38,6 +46,7 @@ env:
   PIP_CACHE_DIR: "/tmp/pip-cache"
   PIP_ROOT_USER_ACTION: ignore
   PYTEST_ARGS: ${{ inputs.pytest_args || '' }}
+  NIGHTLY_OPENVINO_VERSION: ${{ inputs.nightly_openvino_version || '' }}
   PYTHON_VERSION: "3.12"
   RESULT_XML: "pytest-results.xml"
   TQDM_DISABLE: 1
@@ -71,6 +80,9 @@ jobs:
           python-version: ${{ env.PYTHON_VERSION }}
       - name: Install uv
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - name: Pin OpenVINO version
+        if: env.NIGHTLY_OPENVINO_VERSION != ''
+        run: .github/skills/prepare_release/set_openvino_version.sh "${NIGHTLY_OPENVINO_VERSION}"
       - name: Install NNCF and test requirements
         run: make install-conformance
       - name: Print installed modules
