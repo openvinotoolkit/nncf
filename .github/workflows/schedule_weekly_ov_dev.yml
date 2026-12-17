@@ -29,7 +29,7 @@ jobs:
       - name: Get latest nightly version
         id: version
         run: |
-          OV_VERSION=$(curl -sL ${UV_EXTRA_INDEX_URL}/openvino/ | grep -oE 'openvino-[0-9]+\.[0-9]+\.[0-9]+\.dev[0-9]+' | sort -uV | sed 's/openvino-//' | tail -n 1)
+          OV_VERSION=$(curl -sL "${UV_EXTRA_INDEX_URL}/openvino/" | grep -oE 'openvino-[0-9]+\.[0-9]+\.[0-9]+\.dev[0-9]+' | sort -uV | sed 's/openvino-//' | tail -n 1)
           [[ -n "${OV_VERSION}" ]]
           echo "OpenVINO nightly version: ${OV_VERSION}"
           echo "version=${OV_VERSION}" >> "$GITHUB_OUTPUT"
@@ -38,7 +38,7 @@ jobs:
           OV_VERSION: ${{ steps.version.outputs.version }}
         run: |
           {
-            printf '### OpenVINO nightly version: `%s`\n' "${OV_VERSION}"
+            printf "### OpenVINO nightly version: \`%s\`\n" "${OV_VERSION}"
             printf '\n### OpenVINO install command\n\n```text\n'
             printf 'pip install --pre --extra-index-url %s \\\n' "${UV_EXTRA_INDEX_URL}"
             printf '  openvino==%s \\\n' "${OV_VERSION}"
