@@ -208,16 +208,31 @@ def _f16_to_f8e4m3_bits_numpy(x: Tensor) -> Tensor:
     return (f8_bits & to_u16_const(0x00FF)).astype(TensorDataType.uint8)
 
 
+def _round_to_odd_for_f8(x: Tensor) -> Tensor:
+    """
+    Round float32 values to 5 mantissa bits with round-to-odd: the dropped bits are cleared and the last kept bit
+    is set if any of them was set. Rounding the result to float8 with round-to-nearest-even is then equivalent to
+    a single rounding of the input, i.e. the double rounding error of float32 -> float16 -> float8 is avoided.
+
+    :param x: Input tensor with float32 values.
+    :return: Tensor with rounded float32 values.
+    """
+    dropped_bits_mask = 0x3FFFF  # float32 mantissa bits below the 5 kept ones
+    bits = x.view(TensorDataType.int32)
+    bits = (bits | ((bits & dropped_bits_mask) + dropped_bits_mask)) & ~dropped_bits_mask
+    return bits.view(TensorDataType.float32)
+
+
 def fp32_to_fp8e4m3(x: Tensor) -> Tensor:
     """
-    Convert float32 to float8 e4m3 via float16.
+    Convert float32 to float8 e4m3 via float16 with a single round-to-nearest-even rounding.
     Adopted from OpenVINO C++ implementation
     https://github.com/openvinotoolkit/openvino/blame/master/src/core/src/type/float8_e4m3.cpp
 
     :param x: Input tensor with float32 values.
     :return: Tensor with float8 e4m3 values as float32 type.
     """
-    x_f16 = x.astype(TensorDataType.float16)
+    x_f16 = _round_to_odd_for_f8(x).astype(TensorDataType.float16)
     f8_bits = _f16_to_f8e4m3_bits_numpy(x_f16)
 
     indexes = f8_bits & 0x7F
