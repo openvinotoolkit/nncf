@@ -200,6 +200,14 @@ def fp8_llm_quantization_onnx() -> dict[str, float]:
     return {"answers": list(result.values())}
 
 
+def llm_openvino_tiny_random_qwen3_moe() -> dict[str, list[str]]:
+    from examples.llm_compression.openvino.tiny_random_qwen3_moe.main import main as tiny_random_qwen3_moe_main
+
+    result = tiny_random_qwen3_moe_main()
+
+    return {"answers": list(result.values())}
+
+
 def codebook_llm_compression() -> list[str]:
     from examples.llm_compression.openvino.smollm2_360m_codebook.main import main as codebook_llm_compression_main
 

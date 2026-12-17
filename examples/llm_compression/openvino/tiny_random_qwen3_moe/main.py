@@ -121,7 +121,7 @@ def get_dummy_dataset(model: ov.Model, seq_len: int = 16) -> nncf.Dataset:
     return nncf.Dataset([inputs])
 
 
-def main() -> None:
+def main() -> dict[str, str]:
     model, tokenizer = load_model_and_tokenizer(MODEL_ID)
 
     answers_by_questions = generate_answers(QUESTIONS, model, tokenizer)
@@ -147,6 +147,8 @@ def main() -> None:
     model, tokenizer = load_model_and_tokenizer(COMPRESSED_MODEL_ID, False)
     answers_by_questions = generate_answers(QUESTIONS, model, tokenizer)
     print_answers("Optimized model outputs:\n", answers_by_questions)
+
+    return answers_by_questions
 
 
 if __name__ == "__main__":
