@@ -25,5 +25,6 @@
     "tests/cross_fw/examples/test_examples.py::test_examples[quantization_aware_training_torch_anomalib]": 1225,
     "tests/cross_fw/examples/test_examples.py::test_examples[quantization_aware_training_torch_resnet18]": 1251,
     "tests/cross_fw/examples/test_examples.py::test_examples[llm_compression_torch_gptqmodel_convertor]": 260,
-    "tests/cross_fw/examples/test_examples.py::test_examples[llm_compression_scoped_config]": 157
+    "tests/cross_fw/examples/test_examples.py::test_examples[llm_compression_scoped_config]": 157,
+    "tests/cross_fw/examples/test_examples.py::test_examples[llm_openvino_tiny_random_qwen3_moe]": 150
 }
