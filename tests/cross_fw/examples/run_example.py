@@ -38,17 +38,17 @@ def post_training_quantization_mobilenet_v2(example_root_dir: str) -> dict[str, 
     return metrics
 
 
-def ptq_onnx_mobilenet_v2() -> dict[str, float]:
+def post_training_quantization_onnx_mobilenet_v2() -> dict[str, float]:
     example_root = str(PROJECT_ROOT / "examples" / "post_training_quantization" / "onnx" / "mobilenet_v2")
     return post_training_quantization_mobilenet_v2(example_root)
 
 
-def ptq_openvino_mobilenet_v2() -> dict[str, float]:
+def post_training_quantization_openvino_mobilenet_v2_quantize() -> dict[str, float]:
     example_root = str(PROJECT_ROOT / "examples" / "post_training_quantization" / "openvino" / "mobilenet_v2")
     return post_training_quantization_mobilenet_v2(example_root)
 
 
-def ptq_torch_mobilenet_v2() -> dict[str, float]:
+def post_training_quantization_torch_mobilenet_v2() -> dict[str, float]:
     example_root = str(PROJECT_ROOT / "examples" / "post_training_quantization" / "torch" / "mobilenet_v2")
     return post_training_quantization_mobilenet_v2(example_root)
 
@@ -64,7 +64,7 @@ def format_results(results: tuple[float]) -> dict[str, float]:
     }
 
 
-def ptq_openvino_yolo26() -> dict[str, float]:
+def post_training_quantization_openvino_yolo26_quantize() -> dict[str, float]:
     from examples.post_training_quantization.openvino.yolo26.main import main as yolo26_main
 
     results = yolo26_main()
@@ -72,7 +72,7 @@ def ptq_openvino_yolo26() -> dict[str, float]:
     return format_results(results)
 
 
-def ptq_openvino_yolov8_quantize_with_accuracy_control() -> dict[str, float]:
+def post_training_quantization_openvino_yolo8_quantize_with_accuracy_control() -> dict[str, float]:
     from examples.post_training_quantization.openvino.yolov8_quantize_with_accuracy_control.main import (
         main as yolo8_main,
     )
@@ -82,7 +82,7 @@ def ptq_openvino_yolov8_quantize_with_accuracy_control() -> dict[str, float]:
     return format_results(results)
 
 
-def ptq_onnx_yolov8_quantize_with_accuracy_control() -> dict[str, float]:
+def post_training_quantization_onnx_yolo8_quantize_with_accuracy_control() -> dict[str, float]:
     from examples.post_training_quantization.onnx.yolov8_quantize_with_accuracy_control.main import (
         run_example as yolo8_main,
     )
@@ -110,7 +110,7 @@ def ptq_onnx_yolov8_quantize_with_accuracy_control() -> dict[str, float]:
     }
 
 
-def ptq_torch_ssd300_vgg16() -> dict[str, float]:
+def post_training_quantization_torch_ssd300_vgg16() -> dict[str, float]:
     from examples.post_training_quantization.torch.ssd300_vgg16.main import main as ssd300_vgg16_main
 
     results = ssd300_vgg16_main()
@@ -128,7 +128,7 @@ def ptq_torch_ssd300_vgg16() -> dict[str, float]:
     }
 
 
-def llm_openvino_tiny_llama() -> dict[str, float]:
+def llm_compression() -> dict[str, float]:
     from examples.llm_compression.openvino.tiny_llama.main import main as llm_compression_main
 
     result = llm_compression_main()
@@ -136,7 +136,7 @@ def llm_openvino_tiny_llama() -> dict[str, float]:
     return {"word_count": len(result.split())}
 
 
-def llm_torch_fx_tiny_llama() -> dict[str, float]:
+def llm_compression_fx() -> dict[str, float]:
     from examples.llm_compression.torch_fx.tiny_llama.main import main as llm_compression_main
 
     result = llm_compression_main()
@@ -144,7 +144,7 @@ def llm_torch_fx_tiny_llama() -> dict[str, float]:
     return {"word_count": len(result.split())}
 
 
-def llm_onnx_tiny_llama() -> dict[str, float]:
+def llm_compression_onnx() -> dict[str, float]:
     from examples.llm_compression.onnx.tiny_llama.main import main as llm_compression_main
 
     result = llm_compression_main()
@@ -152,7 +152,7 @@ def llm_onnx_tiny_llama() -> dict[str, float]:
     return {"word_count": len(result.split())}
 
 
-def llm_onnx_tiny_llama_scale_estimation() -> dict[str, float]:
+def llm_compression_scale_estimation_onnx() -> dict[str, float]:
     from examples.llm_compression.onnx.tiny_llama_scale_estimation.main import main as llm_compression_main
 
     result = llm_compression_main()
@@ -160,7 +160,7 @@ def llm_onnx_tiny_llama_scale_estimation() -> dict[str, float]:
     return {"word_count": len(result.split())}
 
 
-def llm_openvino_tiny_llama_find_hyperparams() -> dict[str, float]:
+def llm_tune_params() -> dict[str, float]:
     from examples.llm_compression.openvino.tiny_llama_find_hyperparams.main import main as llm_tune_params_main
 
     awq, ratio, group_size = llm_tune_params_main()
@@ -168,7 +168,7 @@ def llm_openvino_tiny_llama_find_hyperparams() -> dict[str, float]:
     return {"awq": bool(awq), "ratio": ratio, "group_size": group_size}
 
 
-def llm_openvino_tiny_llama_synthetic_data() -> dict[str, float]:
+def llm_compression_synthetic() -> dict[str, float]:
     from examples.llm_compression.openvino.tiny_llama_synthetic_data.main import main as llm_compression_synthetic_main
 
     result = llm_compression_synthetic_main()
@@ -176,7 +176,7 @@ def llm_openvino_tiny_llama_synthetic_data() -> dict[str, float]:
     return {"word_count": len(result.split())}
 
 
-def llm_openvino_tiny_llama_scoped_config() -> dict[str, float]:
+def llm_compression_scoped_config() -> dict[str, float]:
     from examples.llm_compression.openvino.tiny_llama_scoped_config.main import main as llm_compression_main
 
     result = llm_compression_main()
@@ -184,7 +184,7 @@ def llm_openvino_tiny_llama_scoped_config() -> dict[str, float]:
     return {"word_count": len(result.split())}
 
 
-def llm_openvino_smollm2_360m_fp8() -> dict[str, float]:
+def fp8_llm_quantization() -> dict[str, float]:
     from examples.llm_compression.openvino.smollm2_360m_fp8.main import main as fp8_llm_quantization_main
 
     result = fp8_llm_quantization_main()
@@ -192,7 +192,7 @@ def llm_openvino_smollm2_360m_fp8() -> dict[str, float]:
     return {"answers": list(result.values())}
 
 
-def llm_onnx_smollm2_360m_fp8() -> dict[str, float]:
+def fp8_llm_quantization_onnx() -> dict[str, float]:
     from examples.llm_compression.onnx.smollm2_360m_fp8.main import main as fp8_llm_quantization_main
 
     result = fp8_llm_quantization_main()
@@ -200,13 +200,13 @@ def llm_onnx_smollm2_360m_fp8() -> dict[str, float]:
     return {"answers": list(result.values())}
 
 
-def llm_openvino_smollm2_360m_codebook() -> list[str]:
+def codebook_llm_compression() -> list[str]:
     from examples.llm_compression.openvino.smollm2_360m_codebook.main import main as codebook_llm_compression_main
 
     return {"answers": codebook_llm_compression_main()}
 
 
-def llm_openvino_smollm2_360m_adaptive_codebook() -> list[str]:
+def adaptive_codebook_llm_compression() -> list[str]:
     from examples.llm_compression.openvino.smollm2_360m_adaptive_codebook.main import (
         main as adaptive_codebook_llm_compression_main,
     )
@@ -214,7 +214,7 @@ def llm_openvino_smollm2_360m_adaptive_codebook() -> list[str]:
     return {"answers": adaptive_codebook_llm_compression_main()}
 
 
-def llm_torch_distillation_qat_with_lora() -> float:
+def llm_compression_distillation_qat_with_lora() -> float:
     from examples.llm_compression.torch.distillation_qat_with_lora.main import main as distillation_qat_with_lora_main
 
     set_torch_cuda_seed()
@@ -236,7 +236,7 @@ def llm_torch_distillation_qat_with_lora() -> float:
     return {"best_ov_perplexity": best_ov_perplexity}
 
 
-def llm_torch_distillation_qad_with_lora_2_3_bit() -> dict[str, float]:
+def llm_compression_distillation_qad_with_lora_2_3_bit() -> dict[str, float]:
     from examples.llm_compression.torch.distillation_qad_with_lora_2_3_bit.main import (
         main as distillation_qad_with_lora_2_3_bit_main,
     )
@@ -263,7 +263,7 @@ def llm_torch_distillation_qad_with_lora_2_3_bit() -> dict[str, float]:
     return {"final_loss": final_loss}
 
 
-def llm_torch_downstream_qat_with_nls() -> float:
+def llm_compression_qat_with_nls() -> float:
     from examples.llm_compression.torch.downstream_qat_with_nls.main import main as qat_with_nls_main
 
     set_torch_cuda_seed()
@@ -289,7 +289,7 @@ def llm_torch_downstream_qat_with_nls() -> float:
     return {"accuracy_diff": accuracy_diff}
 
 
-def ptq_torch_fx_resnet18():
+def post_training_quantization_torch_fx_resnet18():
     from examples.post_training_quantization.torch_fx.resnet18.main import main as resnet18_main
 
     results = resnet18_main()
@@ -303,7 +303,7 @@ def ptq_torch_fx_resnet18():
     }
 
 
-def qat_torch_resnet18():
+def quantization_aware_training_torch_resnet18():
     from examples.quantization_aware_training.torch.resnet18.main import main as resnet18_main
 
     set_torch_cuda_seed()
@@ -323,7 +323,7 @@ def qat_torch_resnet18():
     }
 
 
-def pruning_torch_resnet18():
+def magnitude_pruning_torch_resnet18():
     from examples.pruning.torch.resnet18.main import main as pruning_resnet18_main
 
     set_torch_cuda_seed()
@@ -355,7 +355,7 @@ def set_torch_cuda_seed(seed: int = 42):
     os.environ["CUBLAS_WORKSPACE_CONFIG"] = ":4096:8"
 
 
-def qat_torch_anomalib():
+def quantization_aware_training_torch_anomalib():
     from examples.quantization_aware_training.torch.anomalib.main import main as anomalib_main
 
     set_torch_cuda_seed()
@@ -375,7 +375,7 @@ def qat_torch_anomalib():
     }
 
 
-def llm_torch_gptq_model_convertor():
+def llm_compression_torch_gptqmodel_convertor():
     from examples.llm_compression.torch.gptq_model_convertor.main import main as gptqmodel_convertor_main
 
     result = gptqmodel_convertor_main()

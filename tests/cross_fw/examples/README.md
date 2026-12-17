@@ -1,11 +1,5 @@
 # Test examples
 
-## Naming convention
-
-`examples/<task>/<backend>/<name>` -> `<short_task>_<backend>_<name>`,
-where `<short_task>` is `ptq`, `qat`, `llm` or `pruning`.
-For example: `ptq_torch_mobilenet_v2`, `qat_torch_resnet18`, `llm_openvino_tiny_llama`.
-
 ## Manual trigger
 
 To manual run job use GitHub  workflow:
