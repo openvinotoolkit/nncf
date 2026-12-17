@@ -1,5 +1,6 @@
-git+https://github.com/mitruska/optimum-intel.git@force_grouped_mm
---extra-index-url https://storage.openvinotoolkit.org/simple/wheels/nightly
---pre
-openvino
-openvino-tokenizers
+numpy==2.4.6
+openvino==2026.5.1
+optimum-intel==2.3.0
+optimum==2.3.0
+transformers==5.15.1
+torch==2.15.0
