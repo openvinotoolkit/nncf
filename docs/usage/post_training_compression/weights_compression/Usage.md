@@ -192,6 +192,12 @@ synthetic_data = generate_text_data(model, tokenizer)
 nncf_dataset = nncf.Dataset(synthetic_data, transform_fn)
 ```
 
+By default, the generation starts from token ids spread over the whole vocabulary, so for multilingual models the generated data may be mostly in languages other than the target one. To generate data in the target language, pass a few short texts in this language as the `seed_texts` argument, the generation will start from them:
+
+```python
+synthetic_data = generate_text_data(model, tokenizer, seed_texts=["<a few words in the target language>", "<another short text>"])
+```
+
 - Accuracy of the 4-bit compressed models also can be improved by using AWQ, Scale Estimation, GPTQ or Lora Correction algorithms over data-based mixed-precision algorithm. These algorithms work by equalizing a subset of weights to minimize the difference between the original precision and the 4-bit precision.
 Unlike all others, the Lora Correction algorithm inserts an additional Linear layers for reducing quantization noise and further accuracy improvement. Inevitably, this approach introduces a memory and a runtime overheads, but they are negligible, since the inserted weight much smaller and can be quantized to 8-bit. The AWQ, Scale Estimation (SE) and Lora Correction (LC) algo can be used in any combination together: AWQ + SE, AWQ + LC, SE + LC, AWQ + SE + LC. The GPTQ algorithm can be combined with AWQ and Scale Estimation in any combination: AWQ + GPTQ, GPTQ + SE, AWQ + GPTQ + SE. Below are examples demonstrating how to enable the AWQ, Scale Estimation, GPTQ or Lora Correction algorithms:
 
