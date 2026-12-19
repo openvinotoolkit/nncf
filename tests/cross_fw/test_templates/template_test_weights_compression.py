@@ -134,11 +134,6 @@ class TemplateWeightCompression(ABC):
 
     @staticmethod
     @abstractmethod
-    def cast_to(x: TTensor, dtype: TensorDataType) -> TTensor:
-        """Casts a backend tensor to backend tensor with specified dtype."""
-
-    @staticmethod
-    @abstractmethod
     def get_matmul_model() -> TModel:
         """Returns a backend model for test_data_based_criterion."""
 
@@ -163,7 +158,7 @@ class TemplateWeightCompression(ABC):
     )
     def test_data_based_criterion(self, mode, ref_score, ref_act_score, mocker):
         model = self.get_matmul_model()
-        data = self.cast_to(self.to_tensor(ACTIVATION), dtype=TensorDataType.float32)
+        data = Tensor(self.to_tensor(ACTIVATION)).astype(dtype=TensorDataType.float32).data
         dataset = Dataset([data], self.get_transform_func())
         criterion_cls = MIXED_PRECISION_CRITERIA.get(mode)
         scores_spy = mocker.spy(criterion_cls, "_calc_sensitivity")
