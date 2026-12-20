@@ -12,6 +12,7 @@
 import inspect
 import os
 from collections import defaultdict
+from contextlib import nullcontext
 from dataclasses import dataclass
 from dataclasses import field
 from pathlib import Path
@@ -118,7 +119,11 @@ class LMLinearModel(OVReferenceModel):
     INPUT_SHAPE = [1, 24, HIDDEN_DIM]  # [B, SeqLen, HiddenDim]
 
     def _create_ov_model(
-        self, transpose_b: bool = True, transpose_a: bool = False, input_shape: list[int] | None = None
+        self,
+        transpose_b: bool = True,
+        transpose_a: bool = False,
+        input_shape: list[int] | None = None,
+        weight_on_left: bool = False,
     ):
         self._input_shape = self.INPUT_SHAPE if input_shape is None else input_shape
         hdim_axis = -2 if transpose_a else -1
@@ -127,7 +132,13 @@ class LMLinearModel(OVReferenceModel):
         weight_shape = self.get_weight_shape(transpose_b)
         data = self._rng.random(weight_shape).astype(np.float32)
         opset_constant = opset.constant(data, name="Weights")
-        matmul = opset.matmul(input_1, opset_constant, transpose_a=transpose_a, transpose_b=transpose_b, name="MatMul")
+        if weight_on_left:
+            # W @ X^T: the weight is on the first input
+            matmul = opset.matmul(opset_constant, input_1, transpose_a=False, transpose_b=True, name="MatMul")
+        else:
+            matmul = opset.matmul(
+                input_1, opset_constant, transpose_a=transpose_a, transpose_b=transpose_b, name="MatMul"
+            )
         result = opset.result(matmul, name="Result")
         result.get_output_tensor(0).set_names(set(["Result"]))
         model = ov.Model([result], [input_1])
@@ -1732,30 +1743,39 @@ def test_call_max_var_criterion_with_dataset_gptq_neg_group_size(mode):
 
 
 @pytest.mark.parametrize(
-    "params, transpose_a, transpose_b",
+    "params, transpose_a, transpose_b, weight_on_left",
     (
-        (None, False, True),
-        (LoraParams(adapter_rank=4, use_int8_adapters=False), False, False),
-        (LoraParams(adapter_rank=4, use_int8_adapters=False), True, False),
-        (LoraParams(adapter_rank=8, use_int8_adapters=True), True, True),
+        (None, False, True, False),
+        (LoraParams(adapter_rank=4, use_int8_adapters=False), False, False, False),
+        (LoraParams(adapter_rank=4, use_int8_adapters=False), True, False, False),
+        (LoraParams(adapter_rank=8, use_int8_adapters=True), True, True, False),
+        (LoraParams(adapter_rank=4, use_int8_adapters=False), False, True, True),
     ),
 )
-def test_lora_adapters_in_the_graph(params, transpose_a, transpose_b):
+def test_lora_adapters_in_the_graph(params, transpose_a, transpose_b, weight_on_left):
     advanced_parameters = CompressionParams() if params is None else CompressionParams(lora_correction_params=params)
-    model = LMLinearModel(transpose_a=transpose_a, transpose_b=transpose_b)
+    model = LMLinearModel(transpose_a=transpose_a, transpose_b=transpose_b, weight_on_left=weight_on_left)
     ov_model = model.ov_model
     dataset = Dataset(np.ones(inp.shape) for inp in ov_model.inputs)
 
-    compressed_model = compress_weights(
-        ov_model,
-        mode=CompressWeightsMode.INT4_SYM,
-        ratio=1.0,
-        group_size=8,
-        dataset=dataset,
-        all_layers=True,
-        lora_correction=True,
-        advanced_parameters=advanced_parameters,
+    expectation = (
+        pytest.raises(nncf.UnsupportedModelError, match="weight on the first input")
+        if weight_on_left
+        else nullcontext()
     )
+    with expectation:
+        compressed_model = compress_weights(
+            ov_model,
+            mode=CompressWeightsMode.INT4_SYM,
+            ratio=1.0,
+            group_size=8,
+            dataset=dataset,
+            all_layers=True,
+            lora_correction=True,
+            advanced_parameters=advanced_parameters,
+        )
+    if weight_on_left:
+        return
     input_node = compressed_model.inputs[0].node
     target_inputs = input_node.output(0).get_target_inputs()
     assert len(target_inputs) == 2
