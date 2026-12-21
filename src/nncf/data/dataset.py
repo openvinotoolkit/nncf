@@ -125,12 +125,18 @@ class DataProvider:
     def _get_iterator_for_iter(
         data_source: Iterable[Any], transform_func: Callable[..., Any], indices: list[int]
     ) -> Generator[Any, None, None]:
+        if indices and indices[0] < 0:
+            msg = f"Indices should be non-negative, got {indices[0]}."
+            raise ValueError(msg)
         pos = 0
         num_indices = len(indices)
         for idx, data_item in enumerate(data_source):
             if pos == num_indices:
                 # All specified data items were selected.
                 break
-            if idx == indices[pos]:
+            while pos < num_indices and idx == indices[pos]:
                 pos = pos + 1
                 yield transform_func(data_item)
+        if pos < num_indices:
+            msg = f"Index {indices[pos]} is out of range for the data source."
+            raise IndexError(msg)
