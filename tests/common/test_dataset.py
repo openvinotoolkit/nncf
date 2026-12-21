@@ -8,6 +8,8 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
+import pytest
+
 from nncf import Dataset
 
 
@@ -61,3 +63,20 @@ def test_dataset_without_length():
     data_provider = dataset_without_length.get_data()
     retrieved_data_items = list(data_provider)
     assert all(raw_data[i] == retrieved_data_items[i] for i in range(len(raw_data)))
+
+
+def test_dataset_iterable_with_duplicate_indices():
+    dataset = Dataset(iter(range(10)))
+    assert list(dataset.get_data(indices=[1, 1, 3])) == [1, 1, 3]
+
+
+def test_dataset_iterable_with_negative_index():
+    dataset = Dataset(iter(range(10)))
+    with pytest.raises(ValueError, match="non-negative"):
+        list(dataset.get_data(indices=[-1]))
+
+
+def test_dataset_iterable_with_out_of_range_index():
+    dataset = Dataset(iter(range(10)))
+    with pytest.raises(IndexError, match="out of range"):
+        list(dataset.get_data(indices=[10]))
