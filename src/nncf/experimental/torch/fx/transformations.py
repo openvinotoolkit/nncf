@@ -26,8 +26,10 @@ import nncf
 import nncf.torch.graph.operator_metatypes as om
 from nncf.common.graph.graph import NNCFGraph
 from nncf.common.graph.graph import NNCFNode
+from nncf.common.graph.operator_metatypes import UnknownMetatype
 from nncf.common.graph.transformations.commands import TargetType
 from nncf.experimental.torch.fx.constant_folding import constant_fold
+from nncf.experimental.torch.fx.nncf_graph_builder import FXGetItemLayerAttributes
 from nncf.experimental.torch.fx.node_utils import get_graph_node_by_name
 from nncf.experimental.torch.fx.node_utils import get_node_args
 from nncf.experimental.torch.fx.node_utils import get_tensor_constant_from_node
@@ -883,3 +885,20 @@ def remove_split_getitem_nodes(graph: NNCFGraph) -> None:
         for getitem_node in graph.get_next_nodes(split_node):
             if getitem_node.node_type == "__getitem__":
                 graph.remove_passthrough_node(getitem_node)
+
+
+def mark_non_agnostic_getitem_nodes(graph: NNCFGraph) -> None:
+    """
+    Marks __getitem__ nodes that unpack non-tensor containers or do not preserve all
+    input tensor elements 1-to-1 as UnknownMetatype so the quantizer propagation solver
+    does not propagate quantizers across them.
+
+    :param graph: The NNCFGraph to be modified in place.
+    """
+    for node in graph.get_all_nodes():
+        if (
+            node.node_type == "__getitem__"
+            and isinstance(node.layer_attributes, FXGetItemLayerAttributes)
+            and not node.layer_attributes.is_quantization_agnostic
+        ):
+            node.attributes[NNCFNode.METATYPE_ATTR] = UnknownMetatype

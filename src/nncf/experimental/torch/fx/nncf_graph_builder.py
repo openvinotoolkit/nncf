@@ -10,9 +10,12 @@
 # limitations under the License.
 
 from collections import Counter
+from dataclasses import dataclass
+from types import EllipsisType
 from typing import Any
 
 import torch.fx
+from torch.fx.experimental.symbolic_shapes import statically_known_true
 from torch.fx.node import map_arg
 
 import nncf.torch.graph.operator_metatypes as om
@@ -25,6 +28,57 @@ from nncf.common.logging import nncf_logger
 from nncf.experimental.torch.fx.node_utils import get_tensor_constant_from_node
 from nncf.torch.graph.graph import PTNNCFGraph
 from nncf.torch.graph.operator_metatypes import PT_OPERATOR_METATYPES
+
+
+@dataclass
+class FXGetItemLayerAttributes(BaseLayerAttributes):
+    """
+    Stores whether a TorchFX __getitem__ node preserves tensor elements
+    without duplication/dropping and can safely propagate quantizers across it.
+    """
+
+    is_quantization_agnostic: bool = True
+
+
+def _is_basic_slice_index(index_spec: Any) -> bool:
+    """
+    Returns True iff index_spec is a basic slice/view index (int, slice, None, Ellipsis,
+    or a tuple thereof, excluding bool masks, dynamic fx.Nodes, Tensors, or index lists).
+    For basic indexing on a Tensor, output.numel() == input.numel() guarantees an exact
+    1-to-1 view of all input elements without element duplication or omission.
+    """
+    atoms = index_spec if isinstance(index_spec, tuple) else (index_spec,)
+    for item in atoms:
+        if isinstance(item, bool):
+            return False
+        if isinstance(item, slice):
+            if any(
+                bound is not None and (isinstance(bound, bool) or not isinstance(bound, (int, torch.SymInt)))
+                for bound in (item.start, item.stop, item.step)
+            ):
+                return False
+        elif not isinstance(item, (int, torch.SymInt, type(None), EllipsisType)):
+            return False
+    return True
+
+
+def _should_propagate_through_getitem(node: torch.fx.Node) -> bool:
+    if len(node.args) < 2 or not isinstance(node.args[0], torch.fx.Node):
+        return True
+    input_node, index_spec = node.args[0], node.args[1]
+    if "val" not in input_node.meta:
+        return _is_basic_slice_index(index_spec)
+    input_val = input_node.meta["val"]
+    if not isinstance(input_val, torch.Tensor):
+        return False
+    if not _is_basic_slice_index(index_spec):
+        return False
+    if "val" not in node.meta:
+        return False
+    output_val = node.meta["val"]
+    if not isinstance(output_val, torch.Tensor):
+        return False
+    return bool(statically_known_true(input_val.numel() == output_val.numel()))
 
 
 class GraphConverter:
@@ -148,8 +202,18 @@ class GraphConverter:
                 const_targets_counter[source_node.target] > 1 or len(source_node.users) > 1
             )
 
+            layer_attributes = (
+                FXGetItemLayerAttributes(is_quantization_agnostic=_should_propagate_through_getitem(source_node))
+                if node_type == "__getitem__"
+                else None
+            )
+
             nncf_graph.add_nncf_node(
-                node_name=source_node.name, node_type=node_type, node_metatype=node_metatype, is_shared=is_shared_node
+                node_name=source_node.name,
+                node_type=node_type,
+                node_metatype=node_metatype,
+                layer_attributes=layer_attributes,
+                is_shared=is_shared_node,
             )
 
         for source_node in model.graph.nodes:
