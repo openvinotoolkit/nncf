@@ -1624,8 +1624,13 @@ class WeightCompression(Algorithm):
 
             if self._lora_correction:
                 for wc_params in all_weight_params:
-                    if self._backend_entity.matmul_has_transposed_activations(wc_params.node_with_weight, graph):
-                        msg = "Transposed activations are not supported yet for the LoRa correction algorithm"
+                    if wc_params.weight_port_id == 0 and self._backend_entity.matmul_has_transposed_activations(
+                        wc_params.node_with_weight, graph
+                    ):
+                        msg = (
+                            "LoRA correction does not support MatMul with the weight on the first input "
+                            "and transposed activations yet."
+                        )
                         raise nncf.UnsupportedModelError(msg)
 
                 lora_correction_params = self._advanced_parameters.lora_correction_params
