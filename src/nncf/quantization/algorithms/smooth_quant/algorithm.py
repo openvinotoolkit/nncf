@@ -32,6 +32,9 @@ from nncf.common.tensor_statistics.statistic_point import StatisticPointsContain
 from nncf.common.utils.backend import BackendType
 from nncf.common.utils.backend import get_backend
 from nncf.quantization.algorithms.algorithm import Algorithm
+from nncf.scopes import IgnoredScope
+from nncf.scopes import Scope
+from nncf.scopes import get_node_names_from_scope
 from nncf.tensor import Tensor
 from nncf.tensor import functions as fns
 
@@ -51,7 +54,11 @@ class SmoothQuant(Algorithm):
     """
 
     def __init__(
-        self, subset_size: int = 300, inplace_statistics: bool = True, alpha_map: dict[str, float] = ALPHA_MAP
+        self,
+        subset_size: int = 300,
+        inplace_statistics: bool = True,
+        alpha_map: dict[str, float] = ALPHA_MAP,
+        ignored_scope: Scope | IgnoredScope | None = None,
     ):
         """
         :param subset_size: Size of a subset for the statistics collection,
@@ -62,6 +69,8 @@ class SmoothQuant(Algorithm):
         :param alpha_map: The parameter that regulates the calculation of the scale for different layers.
             The default value for each layer in the ALPHA_MAP.
             Negative value switches off the algorithm for correspondent nodes.
+        :param ignored_scope: An ignored scope that defines the list of model control
+            flow graph nodes to be ignored during quantization.
         """
         super().__init__()
         self._subset_size = subset_size
@@ -70,6 +79,7 @@ class SmoothQuant(Algorithm):
         self._algorithm_key = f"SQ_{hash(self)}"
         self._cached_multiply_names = Counter()
         self._alpha_map = alpha_map
+        self._ignored_scope = Scope() if ignored_scope is None else ignored_scope
 
     @property
     def available_backends(self) -> list[BackendType]:
@@ -362,9 +372,15 @@ class SmoothQuant(Algorithm):
             input activation port.
         """
         nodes_with_weights = nncf_graph.get_nodes_by_metatypes(node_metatypes)
+        ignored_names = get_node_names_from_scope(
+            self._ignored_scope, nncf_graph, strict=self._ignored_scope.validate
+        )
         nodes_to_smooth_data = []
 
         for node_with_weight in nodes_with_weights:
+            if node_with_weight.node_name in ignored_names:
+                continue
+
             if not self._backend_entity.is_node_with_weights(node_with_weight):
                 continue
 

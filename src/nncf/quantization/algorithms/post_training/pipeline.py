@@ -97,7 +97,16 @@ def create_ptq_pipeline(
 
     if model_type == ModelType.TRANSFORMER and (sq_params.convolution >= 0 or sq_params.matmul >= 0):
         alpha_map = {"convolution": sq_params.convolution, "matmul": sq_params.matmul}
-        pipeline_steps.append([SmoothQuant(subset_size, advanced_parameters.inplace_statistics, alpha_map=alpha_map)])
+        pipeline_steps.append(
+            [
+                SmoothQuant(
+                    subset_size,
+                    advanced_parameters.inplace_statistics,
+                    alpha_map=alpha_map,
+                    ignored_scope=ignored_scope,
+                )
+            ]
+        )
 
     # Add the `ChannelAlignment` algorithm as the second step of the pipeline.
     if not advanced_parameters.disable_channel_alignment:
