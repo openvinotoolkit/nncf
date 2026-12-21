@@ -21,6 +21,7 @@ from nncf.common.graph import NNCFNodeName
 from nncf.common.quantization.defaults import QUANTIZATION_BITS
 from nncf.common.quantization.defaults import QUANTIZATION_NARROW_RANGE
 from nncf.common.quantization.defaults import QUANTIZATION_PER_CHANNEL
+from nncf.common.stateful_classes_registry import CommonStatefulClassesRegistry
 from nncf.common.utils.api_marker import api
 from nncf.parameters import TargetDevice
 from nncf.tensor.definitions import TensorDataType
@@ -55,6 +56,7 @@ class QuantizationScheme(StrEnum):
     ASYMMETRIC_LORA_NLS = "asymmetric_lora_nls"
 
 
+@CommonStatefulClassesRegistry.register()
 class QuantizerConfig:
     """
     A generic, framework-agnostic information on a configuration of a quantizer for abstract reasoning
@@ -428,6 +430,7 @@ class QuantizationPreset(StrEnum):
         return {"mode": QuantizationScheme.SYMMETRIC}
 
 
+@CommonStatefulClassesRegistry.register()
 class TypedQuantizerConfig(QuantizerConfig):
     """
     Extended configuration class for quantizers, including destination integer dtype.
