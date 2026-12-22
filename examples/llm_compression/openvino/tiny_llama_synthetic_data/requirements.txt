@@ -4,4 +4,4 @@ openvino==2026.5.1
 optimum-intel==2.3.0
 optimum==2.3.0
 torch==2.15.0
-transformers==5.15.1
+transformers==5.25.0
