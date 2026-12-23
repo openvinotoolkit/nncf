@@ -175,7 +175,8 @@ class AWQActLinearModel(nn.Module):
         for i in range(self.n_layers):
             node1 = F.relu(self.linears_1[i](out))
             if self.with_multiply:
-                node2 = torch.selu(self.linears_2[i](out))
+                # Reads the model input, so each product feeds only the next linears_1 and AWQ can be applied
+                node2 = torch.selu(self.linears_2[i](x))
                 out = node1 * node2
             else:
                 out = node1
@@ -202,7 +203,8 @@ class AWQActLinearModel3D(nn.Module):
         for i in range(self.n_layers):
             node1 = F.relu(torch.bmm(out, self.layer_weights[i]))
             if self.with_multiply:
-                node2 = torch.selu(torch.bmm(out, self.layer_weights[i]))
+                # Reads the model input, so each product feeds only the next layer's first bmm and AWQ can be applied
+                node2 = torch.selu(torch.bmm(x, self.layer_weights[i]))
                 out = node1 * node2
             else:
                 out = node1

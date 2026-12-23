@@ -448,10 +448,36 @@ class AWQ(Algorithm):
             if target_node.node_name in awq_data:
                 continue
 
+            if self._has_consumers_outside_match(nx_graph, match):
+                nncf_logger.debug(
+                    f"AWQ is skipped for {target_node.node_name}: the nodes before it also feed nodes outside "
+                    "the pattern, which would receive the rescaled values."
+                )
+                continue
+
             merge_node = graph.get_node_by_key(match[0])
 
             awq_data[target_node.node_name] = AWQCompressionInfo(weight_params, target_node, merge_node)
         return awq_data
+
+    @staticmethod
+    def _has_consumers_outside_match(nx_graph, match: list[str]) -> bool:
+        """
+        Checks whether a node of the match, other than the target node, feeds a node outside the match.
+
+        AWQ multiplies the target weight by the scale and divides the target input by it. The division is
+        either folded into the weight of the first MatMul of the match or inserted as a Multiply after the
+        first node of the match, so every consumer of these nodes receives the divided values. Only the
+        target node compensates for them, so a consumer outside the match would compute wrong values.
+
+        :param nx_graph: The inference graph the match was found in.
+        :param match: The node keys of the match in topological order, the target node is the last one.
+        :return: True if a node of the match, other than the target node, has a consumer outside the match.
+        """
+        consumers = set()
+        for node_key in match[:-1]:
+            consumers.update(nx_graph.successors(node_key))
+        return not consumers.issubset(match)
 
     def update_statistics(self, statistics):
         if not statistics:
