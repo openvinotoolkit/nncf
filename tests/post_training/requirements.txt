@@ -27,3 +27,4 @@ accelerate==1.15.0
 transformers==5.15.1
 whowhatbench @ git+https://github.com/AlexanderDokuchaev/openvino.genai@a26c9b20d07209f035f6d74aeae94d6a72a132ab#subdirectory=tools/who_what_benchmark
 tabulate==0.10.0
+tokenizers==0.22.2

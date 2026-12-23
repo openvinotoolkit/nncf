@@ -18,7 +18,36 @@ env:
   UV_PRERELEASE: 'allow'
 
 jobs:
+  ov-version:
+    name: Get OpenVINO nightly version
+    if: github.repository_owner == 'openvinotoolkit'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - name: Get latest nightly version
+        id: version
+        run: |
+          OV_VERSION=$(curl -sL "${UV_EXTRA_INDEX_URL}/openvino/" | grep -oE 'openvino-[0-9]+\.[0-9]+\.[0-9]+\.dev[0-9]+' | sort -uV | sed 's/openvino-//' | tail -n 1)
+          [[ -n "${OV_VERSION}" ]]
+          echo "OpenVINO nightly version: ${OV_VERSION}"
+          echo "version=${OV_VERSION}" >> "$GITHUB_OUTPUT"
+      - name: Summarize OpenVINO version
+        env:
+          OV_VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          {
+            printf "### OpenVINO nightly version: \`%s\`\n" "${OV_VERSION}"
+            printf '\n### OpenVINO install command\n\n```text\n'
+            printf 'pip install --pre --extra-index-url %s \\\n' "${UV_EXTRA_INDEX_URL}"
+            printf '  openvino==%s \\\n' "${OV_VERSION}"
+            printf '  openvino-tokenizers\n'
+            printf '```\n'
+          } >> "$GITHUB_STEP_SUMMARY"
+
   openvino:
+    needs: ov-version
     if: github.repository_owner == 'openvinotoolkit'
     runs-on: ubuntu-latest-8-cores
     timeout-minutes: 40
@@ -36,20 +65,43 @@ jobs:
           python-version: '3.12'
       - name: Install uv
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-      - name: Allow nightly OpenVINO
-        run: python .github/scripts/override_constraints.py 'openvino>=0'
+      - name: Pin nightly OpenVINO
+        env:
+          OV_VERSION: ${{ needs.ov-version.outputs.version }}
+        run: python .github/scripts/override_constraints.py "openvino==${OV_VERSION}"
       - name: Install NNCF and OpenVINO test requirements
         run: make install-openvino
       - name: Print installed modules
         run: pip list
-      - name: Summarize OpenVINO version
-        run: |
-          {
-            printf '### OpenVINO install command\n\n```text\n'
-            printf 'pip install --extra-index-url https://storage.openvinotoolkit.org/simple/wheels/nightly \\\n'
-            printf '  openvino==%s \\\n' "$(pip list | awk '$1 == "openvino" {print $2}')"
-            printf '  openvino-tokenizers==%s\n' "$(pip list | awk '$1 == "openvino-tokenizers" {print $2}')"
-            printf '```\n'
-          } >> "$GITHUB_STEP_SUMMARY"
       - name: Run OpenVINO tests
         run: make test-openvino
+
+  examples:
+    needs: ov-version
+    if: github.repository_owner == 'openvinotoolkit'
+    uses: ./.github/workflows/examples.yml
+    with:
+      pr_num: ${{ inputs.pr_num }}
+      skip_windows: true
+      skip_gpu: true
+      nightly_openvino_version: ${{ needs.ov-version.outputs.version }}
+
+  conformance-ptq:
+    needs: ov-version
+    if: github.repository_owner == 'openvinotoolkit'
+    uses: ./.github/workflows/conformance_ptq.yml
+    with:
+      pr_num: ${{ inputs.pr_num }}
+      nightly_openvino_version: ${{ needs.ov-version.outputs.version }}
+    secrets:
+      HF_TOKEN: ${{ secrets.HF_TOKEN }}
+
+  conformance-wc:
+    needs: ov-version
+    if: github.repository_owner == 'openvinotoolkit'
+    uses: ./.github/workflows/conformance_weight_compression.yml
+    with:
+      pr_num: ${{ inputs.pr_num }}
+      nightly_openvino_version: ${{ needs.ov-version.outputs.version }}
+    secrets:
+      HF_TOKEN: ${{ secrets.HF_TOKEN }}
