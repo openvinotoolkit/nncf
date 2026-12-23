@@ -12,7 +12,7 @@ on:
     - cron: '0 15 * * 0'
 
 env:
-  UV_SYSTEM_PYTHON: 'true'
+  UV_PIP_SYSTEM_PYTHON: 'true'
   UV_EXTRA_INDEX_URL: https://storage.openvinotoolkit.org/simple/wheels/nightly
   UV_INDEX_STRATEGY: "unsafe-best-match"
   UV_PRERELEASE: 'allow'

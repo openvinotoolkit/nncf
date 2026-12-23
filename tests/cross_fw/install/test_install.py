@@ -19,7 +19,6 @@ import pytest
 from tests.cross_fw.install.conftest import TESTED_BACKENDS
 from tests.cross_fw.shared.case_collection import skip_if_backend_not_selected
 from tests.cross_fw.shared.helpers import create_venv_with_nncf
-from tests.cross_fw.shared.helpers import get_pip_executable_with_venv
 from tests.cross_fw.shared.helpers import get_python_executable_with_venv
 from tests.cross_fw.shared.paths import PROJECT_ROOT
 from tests.cross_fw.shared.paths import TEST_ROOT
@@ -81,16 +80,11 @@ class TestInstall:
         package_type: str,
         backend_clopt: list[str],
         host_configuration_clopt: str,
-        ov_version_override: str,
     ):
         skip_if_backend_not_selected(backend, backend_clopt)
         if "pypi" in package_type:
             pytest.xfail("Disabled until NNCF is exposed in a release")
         venv_path = create_venv_with_nncf(removable_tmp_path, package_type, "venv", {backend})
-        if ov_version_override is not None:
-            pip_with_venv = get_pip_executable_with_venv(venv_path)
-            ov_version_cmd_line = f"{pip_with_venv} install {ov_version_override}"
-            subprocess.run(ov_version_cmd_line, check=True, shell=True)
         run_install_checks(
             venv_path, removable_tmp_path, package_type, backend=backend, install_type=host_configuration_clopt
         )

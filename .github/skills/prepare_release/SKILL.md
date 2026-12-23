@@ -80,9 +80,11 @@ The branch must exist on `origin` before step 4: the release notes skill compare
     .github/skills/prepare_release/set_openvino_version.sh ${OV_VERSION}
     ```
 
-    The script rewrites `openvino==` in `constraints.txt` and every tracked `requirements*.txt`, adds
-    `--extra-index-url <nightly> --pre` after each pin and adds a `[tool.uv]` block to `pyproject.toml`.
-    Do not edit `.github/workflows/schedule_weekly_ov_dev.yml`.
+    The script updates `openvino==` pins in `constraints.txt` and tracked `requirements*.txt` files without
+    adding index flags. For RC and dev versions, it configures the nightly index only in `pyproject.toml`
+    under `[[tool.uv.index]]` and sets `prerelease = "allow"` under `[tool.uv]`. For final versions, it
+    removes those settings. Do not edit `.github/workflows/schedule_weekly_ov_dev.yml`: the weekly job
+    already supplies the nightly index through `UV_EXTRA_INDEX_URL`.
 
 3. In `docs/Installation.md` replace the `develop` row of the "Corresponding versions" table with the
     release row. Use the final OpenVINO version (RC suffix stripped) and keep the other columns:
