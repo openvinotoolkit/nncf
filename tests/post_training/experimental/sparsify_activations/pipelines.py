@@ -36,13 +36,13 @@ from tests.post_training.pipelines.base import ErrorReason
 from tests.post_training.pipelines.base import ErrorReport
 from tests.post_training.pipelines.base import PTQNumCompressNodes
 from tests.post_training.pipelines.base import RunInfo
-from tests.post_training.pipelines.base import get_num_fq_int4_int8
+from tests.post_training.pipelines.base import get_compression_counts
 from tests.post_training.pipelines.image_classification_base import hf_imagenet_1k_val
 from tests.post_training.pipelines.image_classification_timm import ImageClassificationTimm
 from tests.post_training.pipelines.lm_weight_compression import LMWeightCompression
 from tests.post_training.pipelines.lm_weight_compression import WCNumCompressNodes
 from tests.post_training.pipelines.lm_weight_compression import WCTimeStats
-from tests.post_training.pipelines.lm_weight_compression import collect_int4_int8_num_errors
+from tests.post_training.pipelines.lm_weight_compression import collect_weight_count_errors
 from tests.torch.function_hook.sparsify_activations.helpers import count_sparsifier_patterns_in_ov
 from tests.torch.helpers import set_torch_seed
 
@@ -131,10 +131,11 @@ class SAPipelineMixin(BaseTestPipeline):
     def get_num_compressed(self) -> None:
         ie = ov.Core()
         model = ie.read_model(model=self.path_compressed_ir)
-        num_fq, num_int4, num_int8 = get_num_fq_int4_int8(model)
+        num_fq, num_int4, num_int6, num_int8 = get_compression_counts(model)
         num_sparse_activations = count_sparsifier_patterns_in_ov(model)
         self.run_info.num_compress_nodes.num_fq_nodes = num_fq
         self.run_info.num_compress_nodes.num_int8 = num_int8
+        self.run_info.num_compress_nodes.num_int6 = num_int6
         self.run_info.num_compress_nodes.num_int4 = num_int4
         self.run_info.num_compress_nodes.num_sparse_activations = num_sparse_activations
 
@@ -142,7 +143,7 @@ class SAPipelineMixin(BaseTestPipeline):
         errors = super().collect_errors()
         run_info = self.run_info
         reference_data = self.reference_data
-        errors.extend(collect_int4_int8_num_errors(self.run_info, self.reference_data))
+        errors.extend(collect_weight_count_errors(self.run_info, self.reference_data))
 
         ref_num_sparse_activations = reference_data.get("num_sparse_activations")
         num_sparse_activations = run_info.num_compress_nodes.num_sparse_activations

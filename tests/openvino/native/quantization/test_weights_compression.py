@@ -106,6 +106,7 @@ DATA_BASED_SENSITIVITY_METRICS = (
 ALL_SENSITIVITY_METRICS = DATA_BASED_SENSITIVITY_METRICS + (SensitivityMetric.WEIGHT_QUANTIZATION_ERROR,)
 
 INT8_MODES = (CompressWeightsMode.INT8_SYM, CompressWeightsMode.INT8_ASYM)
+INT6_MODES = (CompressWeightsMode.INT6_SYM, CompressWeightsMode.INT6_ASYM)
 INT4_NF4_MODES = (CompressWeightsMode.INT4_SYM, CompressWeightsMode.INT4_ASYM, CompressWeightsMode.NF4)
 INT4_MODES = (CompressWeightsMode.INT4_SYM, CompressWeightsMode.INT4_ASYM)
 INT2_3_MODES = (CompressWeightsMode.INT2_SYM, CompressWeightsMode.INT3_SYM)
@@ -1271,7 +1272,7 @@ def test_call_max_var_criterion_with_dataset_scale_estimation_neg_group_size(mod
     compress_weights(model, mode=mode, ratio=1.0, group_size=-1, dataset=dataset, scale_estimation=True)
 
 
-@pytest.mark.parametrize("mode", INT4_NF4_MODES + INT2_3_MODES)
+@pytest.mark.parametrize("mode", INT4_NF4_MODES + INT2_3_MODES + INT6_MODES)
 def test_call_gptq(mode):
     model = AWQMatmulModel().ov_model
     dataset = Dataset([np.ones([1, 8, 8])])
@@ -1279,7 +1280,7 @@ def test_call_gptq(mode):
     compress_weights(model, mode=mode, ratio=1.0, group_size=2, dataset=dataset, gptq=True)
 
 
-@pytest.mark.parametrize("mode", INT4_NF4_MODES + INT2_3_MODES)
+@pytest.mark.parametrize("mode", INT4_NF4_MODES + INT2_3_MODES + INT6_MODES)
 def test_call_gptq_with_dataset_scale_estimation_neg_group_size(mode):
     model = AWQMatmulModel().ov_model
     dataset = Dataset([np.ones([1, 8, 8])])
@@ -1514,6 +1515,59 @@ def test_int_compressed_weighs_range(mode, data):
     compressed_weight = do_integer_quantization(w, config, -1)
 
     assert np.allclose(np.abs(compressed_weight.tensor.data), np.abs(w.data))
+
+
+@pytest.mark.parametrize("mode", INT6_MODES)
+@pytest.mark.parametrize("group_size", [-1, 64, None])
+def test_int6_ir_round_trip(mode: CompressWeightsMode, group_size: int | None, tmp_path: Path) -> None:
+    codes = np.tile(np.arange(64, dtype=np.float32), (4, 2))
+    scales = np.array([0.25, 0.5, 1, 2], dtype=np.float32)[:, None]
+    if mode == CompressWeightsMode.INT6_SYM:
+        scales[::2] *= -1
+        weights = (codes - 32) * scales
+    else:
+        zero_points = np.array([0, 13, 42, 63], dtype=np.float32)[:, None]
+        if group_size == 64:
+            zero_points = np.concatenate((zero_points, 63 - zero_points), axis=1)
+        weights = (codes - np.repeat(zero_points, 128 // zero_points.shape[1], axis=1)) * scales
+    if group_size == 64:
+        weights[:, 64:] *= 2
+
+    inputs = opset.parameter([128, 128], dtype=np.float32)
+    matmul = opset.matmul(inputs, opset.constant(weights, name="weights"), False, True)
+    model = ov.Model([matmul], [inputs])
+    compressed = compress_weights(model, mode=mode, group_size=group_size, all_layers=True)
+    path = tmp_path / "int6.xml"
+    ov.save_model(compressed, path, compress_to_fp16=False)
+    restored = ov.Core().read_model(path)
+    constants = {node.friendly_name: node for node in restored.get_ops() if node.get_type_name() == "Constant"}
+    packed = constants["weights"]
+    assert packed.get_element_type() == ov.Type.u6
+    assert packed.tensor_view.byte_size == weights.size * 6 // 8
+    effective_group_size = group_size or 128
+    expected_shape = weights.shape if group_size == -1 else (4, 128 // effective_group_size, effective_group_size)
+    assert tuple(packed.get_shape()) == expected_shape
+    np.testing.assert_array_equal(packed.get_data(dtype=np.int16), codes.reshape(expected_shape))
+    assert constants["weights/scale"].get_element_type() == ov.Type.f16
+    offset = constants["weights/zero_point"]
+    if mode == CompressWeightsMode.INT6_SYM:
+        assert offset.data.item() == 32
+    else:
+        assert offset.get_element_type() == ov.Type.u6
+        np.testing.assert_array_equal(offset.get_data(dtype=np.int16).reshape(4, -1), zero_points)
+
+    output = ov.compile_model(restored, "CPU")(np.eye(128, dtype=np.float32))[0]
+    np.testing.assert_array_equal(output, weights.T)
+
+
+@pytest.mark.parametrize("mode", INT6_MODES)
+def test_int6_default_backup(mode: CompressWeightsMode) -> None:
+    model = SequentialMatmulModel(mm_hidden_dim=128).ov_model
+    compressed = compress_weights(model, mode=mode)
+    constants = {node.friendly_name: node for node in compressed.get_ops() if node.get_type_name() == "Constant"}
+    for index in range(4):
+        assert constants[f"weights_{index}"].get_element_type() == ov.Type.u6
+    assert constants["weights_4"].get_element_type() == ov.Type.u8
 
 
 FP4_REF = {

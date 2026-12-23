@@ -438,6 +438,20 @@ WEIGHT_COMPRESSION_MODELS = [
         "backends": [BackendType.OV, BackendType.ONNX],
     },
     {
+        "reported_name": "tinyllama_int6_sym_data_free",
+        "model_id": "tinyllama/tinyllama-1.1b-step-50k-105b",
+        "pipeline_cls": LMWeightCompression,
+        "compression_params": {"group_size": 128, "mode": CompressWeightsMode.INT6_SYM},
+        "backends": [BackendType.OV],
+    },
+    {
+        "reported_name": "tinyllama_int6_asym_data_free",
+        "model_id": "tinyllama/tinyllama-1.1b-step-50k-105b",
+        "pipeline_cls": LMWeightCompression,
+        "compression_params": {"group_size": 128, "mode": CompressWeightsMode.INT6_ASYM},
+        "backends": [BackendType.OV],
+    },
+    {
         "reported_name": "tinyllama_data_free_opset19",
         "model_id": "tinyllama/tinyllama-1.1b-step-50k-105b",
         "pipeline_cls": LMWeightCompression,

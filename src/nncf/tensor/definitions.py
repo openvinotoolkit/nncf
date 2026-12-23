@@ -54,6 +54,7 @@ class TensorDataType(StrEnum):
     int4 = auto()
     int3 = auto()
     int2 = auto()
+    uint6 = auto()
 
     def is_float(self) -> bool:
         """
@@ -77,12 +78,15 @@ class TensorDataType(StrEnum):
         """
         itemsize_bits = {
             TensorDataType.nf4: 4,
+            TensorDataType.f4e2m1: 4,
+            TensorDataType.uint6: 6,
             TensorDataType.uint4: 4,
             TensorDataType.int4: 4,
             TensorDataType.int3: 3,
             TensorDataType.int2: 2,
             TensorDataType.f8e4m3: 8,
             TensorDataType.f8e5m2: 8,
+            TensorDataType.f8e8m0: 8,
             TensorDataType.int8: 8,
             TensorDataType.uint8: 8,
             TensorDataType.uint16: 16,

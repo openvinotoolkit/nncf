@@ -14,6 +14,7 @@ import openvino as ov
 import openvino.opset13 as opset
 import pytest
 
+import nncf.openvino.optimized_functions as opt_fns
 import nncf.tensor.functions as fns
 from nncf.tensor import Tensor
 from nncf.tensor import TensorDataType
@@ -21,6 +22,20 @@ from nncf.tensor.definitions import TensorBackend
 from nncf.tensor.definitions import TensorDeviceType
 from nncf.tensor.functions.numpy_numeric import DTYPE_MAP as DTYPE_MAP_NP
 from nncf.tensor.functions.openvino_numeric import DTYPE_MAP as DTYPE_MAP_OV
+
+
+def _cast_values(dtype: TensorDataType) -> np.ndarray:
+    if dtype == TensorDataType.nf4:
+        values = np.array([-1, 0, 1], dtype=np.float32)
+    elif dtype == TensorDataType.f8e8m0:
+        values = np.array([0.25, 0.5, 1, 2, 4], dtype=np.float32)
+    elif dtype == TensorDataType.f4e2m1 or dtype.is_float():
+        values = np.array([-6, -1.5, -0.5, 0, 0.5, 1.5, 6], dtype=np.float32)
+    elif DTYPE_MAP_OV[dtype].is_signed():
+        values = np.arange(-8, 8, dtype=np.int8)
+    else:
+        values = np.arange(2 ** min(6, DTYPE_MAP_OV[dtype].get_bitwidth()), dtype=np.uint8)
+    return np.resize(values, (5, 13))
 
 
 class TestOVNNCFTensorOperators:
@@ -71,6 +86,33 @@ class TestOVNNCFTensorOperators:
         assert isinstance(res, Tensor)
         assert res.dtype == TensorDataType.int8
         assert res.device == tensor.device
+
+    @pytest.mark.parametrize("dtype", list(TensorDataType))
+    def test_astype_round_trip(self, dtype: TensorDataType) -> None:
+        values = _cast_values(dtype)
+        converted = Tensor(ov.Tensor(values)).astype(dtype)
+        assert converted.dtype == dtype
+        assert converted.shape == values.shape
+        assert dtype.itemsize() == DTYPE_MAP_OV[dtype].get_bitwidth()
+        assert converted.data.byte_size == (values.size * dtype.itemsize() + 7) // 8
+        unpacked = converted.as_numpy_tensor()
+        expected_dtype = {
+            TensorDataType.int4: TensorDataType.int8,
+            TensorDataType.uint4: TensorDataType.uint8,
+            TensorDataType.uint6: TensorDataType.uint8,
+        }.get(dtype, dtype if dtype in DTYPE_MAP_NP else TensorDataType.float32)
+        assert unpacked.dtype == expected_dtype
+        np.testing.assert_array_equal(unpacked.data, values)
+
+    @pytest.mark.parametrize("dtype", list(TensorDataType))
+    def test_optimized_astype(self, dtype: TensorDataType) -> None:
+        values = _cast_values(dtype)
+        converted = opt_fns.astype(Tensor(values), dtype)
+        assert converted.dtype == dtype
+        assert converted.shape == values.shape
+        unpacked = opt_fns.astype(converted, TensorDataType.float16)
+        assert unpacked.dtype == TensorDataType.float16
+        np.testing.assert_array_equal(unpacked.as_numpy_tensor().data, values)
 
     def test_fn_astype(self):
         tensor = Tensor(self.to_tensor([1]))

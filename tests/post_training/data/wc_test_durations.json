@@ -22,6 +22,8 @@
     "tests/post_training/test_quantize_conformance.py::test_weight_compression[tinyllama_data_free_opset19_backend_ONNX]": 218,
     "tests/post_training/test_quantize_conformance.py::test_weight_compression[tinyllama_int4_data_free_backend_FX_TORCH]": 261,
     "tests/post_training/test_quantize_conformance.py::test_weight_compression[tinyllama_int4_data_free_backend_TORCH]": 147,
+    "tests/post_training/test_quantize_conformance.py::test_weight_compression[tinyllama_int6_asym_data_free_backend_OV]": 404,
+    "tests/post_training/test_quantize_conformance.py::test_weight_compression[tinyllama_int6_sym_data_free_backend_OV]": 421,
     "tests/post_training/test_quantize_conformance.py::test_weight_compression[tinyllama_int8_data_free_backend_FX_TORCH]": 267,
     "tests/post_training/test_quantize_conformance.py::test_weight_compression[tinyllama_int8_data_free_backend_TORCH]": 138,
     "tests/post_training/test_quantize_conformance.py::test_weight_compression[tinyllama_NF4_scale_estimation_stateful_per_channel_backend_OV]": 175,
