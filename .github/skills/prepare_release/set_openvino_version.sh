@@ -1,7 +1,6 @@
 #!/bin/bash
-# Set the pinned OpenVINO version in constraints.txt, all requirements*.txt tracked by git
-# and pyproject.toml. For pre-release versions (rcN / devN) the nightly wheel index is added,
-# for final versions it is removed.
+# Pin OpenVINO in constraints.txt and tracked requirements*.txt files.
+# Configure the nightly index only in pyproject.toml for pre-release versions (rcN / devN).
 #
 # Usage: .github/skills/prepare_release/set_openvino_version.sh <openvino_version>
 #   e.g. .github/skills/prepare_release/set_openvino_version.sh 2026.5.0rc1
@@ -15,7 +14,6 @@ fi
 
 VERSION="$1"
 NIGHTLY_URL="https://storage.openvinotoolkit.org/simple/wheels/nightly"
-EXTRA_INDEX_LINE="--extra-index-url ${NIGHTLY_URL} --pre"
 
 if [[ "$VERSION" =~ (rc|dev) ]]; then
     PRERELEASE=1
@@ -28,30 +26,27 @@ cd "$(git rev-parse --show-toplevel)"
 FILES=$(git ls-files 'constraints.txt' '**/requirements*.txt' | xargs grep -l '^openvino==' || true)
 
 for f in $FILES; do
-    # Drop any existing nightly index line, then rewrite the pin.
-    sed -i "\#^--extra-index-url ${NIGHTLY_URL}#d" "$f"
+    sed -i -E "\#^--extra-index-url ${NIGHTLY_URL}( --pre)?\$#d" "$f"
     sed -i -E "s#^openvino==.*#openvino==${VERSION}#" "$f"
-    if [[ $PRERELEASE -eq 1 ]]; then
-        sed -i "/^openvino==${VERSION}\$/a ${EXTRA_INDEX_LINE}" "$f"
-    fi
     echo "updated $f"
 done
 
-# pyproject.toml: [tool.uv] block is needed so `uv pip install` can resolve pre-release wheels.
+if grep -Fxq -e "extra-index-url = [\"${NIGHTLY_URL}\"]" -e "url = \"${NIGHTLY_URL}\"" pyproject.toml; then
+    sed -i '/^\[tool.uv\]$/,/^$/d' pyproject.toml
+fi
+
 if [[ $PRERELEASE -eq 1 ]]; then
-    if ! grep -q '^\[tool.uv\]' pyproject.toml; then
-        sed -i '/^\[tool.setuptools.dynamic\]/i [tool.uv]\
-extra-index-url = ["'"${NIGHTLY_URL}"'"]\
+    if grep -q '^\[tool.uv\]$' pyproject.toml; then
+        echo "Cannot add nightly index: pyproject.toml already contains [tool.uv]" >&2
+        exit 1
+    fi
+    sed -i '/^\[tool.setuptools.dynamic\]/i [tool.uv]\
 prerelease = "allow"\
 index-strategy = "unsafe-best-match"\
+[[tool.uv.index]]\
+url = "'"${NIGHTLY_URL}"'"\
 ' pyproject.toml
-        echo "added [tool.uv] to pyproject.toml"
-    fi
-else
-    if grep -q '^\[tool.uv\]' pyproject.toml; then
-        sed -i '/^\[tool.uv\]/,/^$/d' pyproject.toml
-        echo "removed [tool.uv] from pyproject.toml"
-    fi
+    echo "added nightly uv index to pyproject.toml"
 fi
 
 echo "OpenVINO version set to ${VERSION} (prerelease=${PRERELEASE})"

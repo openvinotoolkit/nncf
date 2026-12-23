@@ -10,6 +10,7 @@
 # limitations under the License.
 
 import os
+import shlex
 import subprocess
 import sys
 import time
@@ -20,8 +21,6 @@ import pytest
 
 from tests.cross_fw.shared.case_collection import skip_if_backend_not_selected
 from tests.cross_fw.shared.command import Command
-from tests.cross_fw.shared.helpers import create_venv_with_nncf
-from tests.cross_fw.shared.helpers import get_pip_executable_with_venv
 from tests.cross_fw.shared.helpers import get_python_executable_with_venv
 from tests.cross_fw.shared.json import load_json
 from tests.cross_fw.shared.paths import PROJECT_ROOT
@@ -41,6 +40,17 @@ PERFORMANCE_METRICS = "performance_metrics"
 
 NUM_RETRY_ON_CONNECTION_ERROR = 2
 RETRY_TIMEOUT = 60
+
+
+def _uv_pip(venv_path: Path, command: str, *args: str | Path) -> None:
+    subprocess.run(["uv", "pip", command, "--python", venv_path, *args], check=True, cwd=PROJECT_ROOT)
+
+
+def _create_example_venv(tmp_path: Path) -> Path:
+    venv_path = tmp_path / "venv"
+    subprocess.run(["uv", "venv", "--python", sys.executable, "--allow-existing", venv_path], check=True)
+    _uv_pip(venv_path, "install", "wheel", "setuptools", "-e", PROJECT_ROOT)
+    return venv_path
 
 
 def example_test_cases():
@@ -77,9 +87,9 @@ def test_examples(
     example_params: dict[str, Any],
     backends_list: list[str],
     is_check_performance: bool,
-    ov_version_override: str,
+    ov_version_override: str | None,
     reuse_venv: bool,
-):
+) -> None:
     print("\n" + "-" * 64)
     print(f"Example name: {example_name}")
     python_version = sys.version_info
@@ -89,55 +99,33 @@ def test_examples(
     backend = example_params["backend"]
     device = example_params.get("device")
     skip_if_backend_not_selected(backend, backends_list)
+    requirements = PROJECT_ROOT / example_params["requirements"]
     if reuse_venv:
-        # Use example directory as tmp_path
-        tmp_path = (PROJECT_ROOT / example_params["requirements"]).parent
-    venv_path = create_venv_with_nncf(tmp_path, "pip_e_local", "venv", {})
-    pip_with_venv = get_pip_executable_with_venv(venv_path)
-    install_wwb = False
-    if "requirements" in example_params:
-        requirements = PROJECT_ROOT / example_params["requirements"]
-
-        # Install whowhatbench later only if
-        # explicitly required by the example
-
-        requirements_content = Path(requirements).read_text(encoding="utf-8")
-        if "whowhatbench" in requirements_content:
-            install_wwb = True
-
-        run_cmd_line = f"{pip_with_venv} install -r {requirements}"
-        print(f"Installing requirements: {run_cmd_line}")
-        subprocess.run(run_cmd_line, check=True, shell=True)
+        tmp_path = requirements.parent
+    venv_path = _create_example_venv(tmp_path)
+    _uv_pip(venv_path, "install", "-r", requirements)
 
     extra_requirements = example_params.get("extra_requirements")
     if extra_requirements:
-        run_cmd_line = f"{pip_with_venv} install -r {PROJECT_ROOT / extra_requirements} --no-build-isolation"
-        print(f"Installing extra_requirements: {run_cmd_line}")
-        subprocess.run(run_cmd_line, check=True, shell=True)
+        _uv_pip(venv_path, "install", "-r", PROJECT_ROOT / extra_requirements, "--no-build-isolation")
 
     if ov_version_override is not None:
-        ov_version_cmd_line = f"{pip_with_venv} install {ov_version_override}"
-        uninstall_cmd_line = f"{pip_with_venv} uninstall --yes openvino-genai openvino_tokenizers"
-        extra_index_url = "https://storage.openvinotoolkit.org/simple/wheels/nightly"
-        print(f"Installing OpenVINO version override: {ov_version_cmd_line}")
-        subprocess.run(ov_version_cmd_line, check=True, shell=True)
-
-        if install_wwb:
-            wwb_module_string = "whowhatbench@git+https://github.com/openvinotoolkit/openvino.genai.git#subdirectory=tools/who_what_benchmark"
-            wwb_override_cmd_line = (
-                f"{pip_with_venv} install --pre --extra-index-url {extra_index_url} {wwb_module_string}"
+        _uv_pip(venv_path, "install", *shlex.split(ov_version_override))
+        if "whowhatbench" in requirements.read_text(encoding="utf-8"):
+            _uv_pip(venv_path, "uninstall", "openvino-genai", "openvino_tokenizers")
+            _uv_pip(
+                venv_path,
+                "install",
+                "--prerelease=allow",
+                "--extra-index-url",
+                "https://storage.openvinotoolkit.org/simple/wheels/nightly",
+                "whowhatbench@git+https://github.com/openvinotoolkit/openvino.genai.git#subdirectory=tools/who_what_benchmark",
             )
-            print(f"Uninstalling OpenVINO packages: {uninstall_cmd_line}")
-            subprocess.run(uninstall_cmd_line, check=True, shell=True)
-            print(f"Installing WWB module: {wwb_override_cmd_line}")
-            subprocess.run(wwb_override_cmd_line, check=True, shell=True)
 
-    cmd_list_packages = f"{pip_with_venv} list"
-    print(f"Listing installed packages: {cmd_list_packages}")
-    subprocess.run(cmd_list_packages, check=True, shell=True)
+    _uv_pip(venv_path, "list")
 
     env = os.environ.copy()
-    example_dir = Path(example_params["requirements"]).parent
+    example_dir = requirements.parent
     env["PYTHONPATH"] = (
         f"{PROJECT_ROOT}{os.pathsep}{example_dir}"  # need this to be able to import from tests.* in run_example.py
     )
@@ -157,7 +145,7 @@ def test_examples(
 
     retry_count = 0
     while True:
-        cmd = Command(run_cmd_line, cwd=PROJECT_ROOT, env=env)
+        cmd = Command(run_cmd_line, cwd=example_dir, env=env)
         try:
             ret = cmd.run()
             if ret == 0:
