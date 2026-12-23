@@ -38,7 +38,6 @@ from nncf.quantization.algorithms.post_training.pipeline import create_ptq_pipel
 from nncf.quantization.algorithms.weight_compression.algorithm import check_user_compression_configuration
 from nncf.quantization.algorithms.weight_compression.algorithm import get_weight_compression_configuration
 from nncf.quantization.algorithms.weight_compression.algorithm import validate_scoped_configs
-from nncf.quantization.algorithms.weight_compression.config import INT6_MODES
 from nncf.quantization.algorithms.weight_compression.config import INT8_MODES
 from nncf.quantization.telemetry_extractors import CompressionStartedWithCompressWeightsApi
 from nncf.quantization.telemetry_extractors import CompressionStartedWithQuantizeApi
@@ -441,7 +440,7 @@ def compress_weights(
         INT8_ASYM is the same as INT8_SYM mode, but weights are quantized to a primary precision asymmetrically
             with a typical non-fixed zero point.
         INT6_SYM stands for mixed-precision weight quantization with symmetric 6-bit integers as the primary precision.
-        INT6_ASYM is the same as INT6_SYM, but weights are quantized asymmetrically with a zero point per channel or group.
+        INT6_ASYM is the same as INT6_SYM, but weights are quantized asymmetrically with a zero point.
         INT4_SYM stands for a mixed-precision weights quantization with 4-bit integer as a primary precision.
             Weights are quantized to a primary precision symmetrically without zero point.
             All embeddings and the last layer are always compressed to a backup precision, which is INT8_ASYM,
