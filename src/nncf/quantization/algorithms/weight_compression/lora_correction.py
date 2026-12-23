@@ -205,10 +205,15 @@ class LoraCorrectionAlgorithm:
             n_gs = s.shape[0] // gs
             for i in range(n_gs):
                 offset = i * gs
-                denum = fns.sum(s[offset : offset + gs])
-                s[offset : offset + gs] = s[offset : offset + gs] / denum
-                denum = fns.max(s[offset : offset + gs])
-                s[offset : offset + gs] = s[offset : offset + gs] / denum
+                group_s = s[offset : offset + gs]
+                denum = fns.sum(group_s)
+                if denum.item() == 0:
+                    continue
+                group_s = group_s / denum
+                denum = fns.max(group_s)
+                if denum.item() == 0:
+                    continue
+                s[offset : offset + gs] = group_s / denum
             s = fns.expand_dims(s, 1)  # [H, 1]
             svd_residual = svd_residual * s  # [H, O]
 
