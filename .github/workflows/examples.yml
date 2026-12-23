@@ -47,7 +47,7 @@ env:
   TQDM_DISABLE: 1
   RESULT_XML: "pytest-results.xml"
   PYTHON_VERSION: "3.12"
-  UV_SYSTEM_PYTHON: 'true'
+  UV_PIP_SYSTEM_PYTHON: 'true'
 
 jobs:
   examples-cpu:

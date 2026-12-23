@@ -23,7 +23,7 @@ defaults:
     shell: bash
 
 env:
-  UV_SYSTEM_PYTHON: 'true'
+  UV_PIP_SYSTEM_PYTHON: 'true'
 
 jobs:
   precommit:

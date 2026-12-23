@@ -23,7 +23,7 @@ on:
         required: false
 
 env:
-  UV_SYSTEM_PYTHON: 'true'
+  UV_PIP_SYSTEM_PYTHON: 'true'
 
 defaults:
   run:
