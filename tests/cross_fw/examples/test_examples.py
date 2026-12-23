@@ -10,7 +10,6 @@
 # limitations under the License.
 
 import os
-import shlex
 import subprocess
 import sys
 import time
@@ -87,7 +86,6 @@ def test_examples(
     example_params: dict[str, Any],
     backends_list: list[str],
     is_check_performance: bool,
-    ov_version_override: str | None,
     reuse_venv: bool,
 ) -> None:
     print("\n" + "-" * 64)
@@ -108,19 +106,6 @@ def test_examples(
     extra_requirements = example_params.get("extra_requirements")
     if extra_requirements:
         _uv_pip(venv_path, "install", "-r", PROJECT_ROOT / extra_requirements, "--no-build-isolation")
-
-    if ov_version_override is not None:
-        _uv_pip(venv_path, "install", *shlex.split(ov_version_override))
-        if "whowhatbench" in requirements.read_text(encoding="utf-8"):
-            _uv_pip(venv_path, "uninstall", "openvino-genai", "openvino_tokenizers")
-            _uv_pip(
-                venv_path,
-                "install",
-                "--prerelease=allow",
-                "--extra-index-url",
-                "https://storage.openvinotoolkit.org/simple/wheels/nightly",
-                "whowhatbench@git+https://github.com/openvinotoolkit/openvino.genai.git#subdirectory=tools/who_what_benchmark",
-            )
 
     _uv_pip(venv_path, "list")
 
