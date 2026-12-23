@@ -598,15 +598,16 @@ class TestONNXTemplateWeightCompression(TemplateWeightCompression):
         data = 0.01 * np.arange(0, reduce(mul, weight_shape, 1)).reshape(weight_shape) + 0.05
         data = data.astype(np.float32).T
 
-        x = mb.add_input("input", (2, 8, 8))
+        model_input = mb.add_input("input", (2, 8, 8))
         output = mb.add_output("output", (2, 8, 8))
 
-        x = mb.add_matmul(x, shape=data.shape, data=data)
+        x = mb.add_matmul(model_input, shape=data.shape, data=data)
         for _ in range(n_layers):
             a = mb.add_matmul(x, shape=data.shape, data=data)
             a = mb.add_relu(a)
             if with_multiply:
-                b = mb.add_matmul(x, shape=data.shape, data=data)
+                # Reads the model input, so each Mul feeds only the next MatMul and AWQ can be applied
+                b = mb.add_matmul(model_input, shape=data.shape, data=data)
                 b = mb.add_selu(b)
                 x = mb.add_mul(a, b)
             else:

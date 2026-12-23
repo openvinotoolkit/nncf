@@ -2152,6 +2152,83 @@ def test_awq_fp16_overflow_fix(mocker):
         assert np.any(scale.data < res.data)
 
 
+def _get_awq_consumers_model(topology: str) -> ov.Model:
+    """
+    Builds Input -> MatMul_emb -> ... -> MatMul_target -> ... -> MatMul_lm_head. The first and the last MatMuls
+    stay in 8 bit, so AWQ can only rescale the MatMuls in between.
+
+    :param topology: How the nodes before MatMul_target are connected:
+        act_matmul: ReLU feeds only MatMul_target.
+        act_matmul_residual: ReLU feeds MatMul_target and a residual Add.
+        act_two_matmuls: ReLU feeds MatMul_target and another MatMul.
+        matmul_mul_matmul: MatMul_up feeds only the Multiply in front of MatMul_target.
+        matmul_mul_matmul_reused: MatMul_up feeds the Multiply and a residual Add.
+    :return: The model.
+    """
+    rng = np.random.default_rng(0)
+
+    def matmul(node, name):
+        weights = opset.constant(rng.standard_normal((8, 8)).astype(np.float32), name=f"{name}_weights")
+        return opset.matmul(node, weights, transpose_a=False, transpose_b=True, name=name)
+
+    input_node = opset.parameter([2, 8, 8], name="Input")
+    emb = matmul(input_node, "MatMul_emb")
+
+    if topology.startswith("act_"):
+        act = opset.relu(emb, name="ReLU")
+        out = matmul(act, "MatMul_target")
+        if topology == "act_matmul_residual":
+            out = opset.add(out, act, name="Add")
+        elif topology == "act_two_matmuls":
+            out = opset.add(out, matmul(act, "MatMul_other"), name="Add")
+    else:
+        up = matmul(emb, "MatMul_up")
+        gate = opset.relu(matmul(emb, "MatMul_gate"), name="ReLU")
+        out = matmul(opset.multiply(gate, up, name="Multiply"), "MatMul_target")
+        if topology == "matmul_mul_matmul_reused":
+            out = opset.add(out, up, name="Add")
+
+    result = opset.result(matmul(out, "MatMul_lm_head"), name="Result")
+    return ov.Model([result], [input_node])
+
+
+@pytest.mark.parametrize(
+    "topology, ref_num_rescaled",
+    [
+        ("act_matmul", 1),
+        ("act_matmul_residual", 0),
+        ("act_two_matmuls", 0),
+        ("matmul_mul_matmul", 1),
+        # The MatMul->Multiply->MatMul match is rejected, the ReLU->Multiply->MatMul match is used instead
+        ("matmul_mul_matmul_reused", 1),
+    ],
+)
+def test_awq_keeps_model_equivalent_with_consumers_outside_pattern(topology, ref_num_rescaled, mocker):
+    """
+    AWQ multiplies the target weight by a scale and divides the target input by it, so on its own it must not
+    change the model output. When a node in front of the target also feeds a node outside the matched pattern,
+    that node would receive the divided values without compensation, so AWQ must not use such a match.
+    Weight quantization is disabled to check the AWQ rescaling alone.
+    """
+    from nncf.quantization.algorithms.weight_compression.algorithm import AWQ
+
+    mocker.patch.object(OVWeightCompressionAlgoBackend, "transform_model", new=lambda self, model, *args, **kw: model)
+    data_free_step_spy = mocker.spy(AWQ, "_data_free_step")
+
+    model = _get_awq_consumers_model(topology)
+    input_data = np.random.default_rng(1).standard_normal([2, 8, 8]).astype(np.float32)
+    config = {"INFERENCE_PRECISION_HINT": "f32"}
+    ref_output = ov.Core().compile_model(model, "CPU", config)(input_data)[0]
+
+    rescaled_model = compress_weights(
+        model.clone(), mode=CompressWeightsMode.INT4_SYM, ratio=1.0, group_size=-1, dataset=None, awq=True
+    )
+    output = ov.Core().compile_model(rescaled_model, "CPU", config)(input_data)[0]
+
+    assert data_free_step_spy.call_count == ref_num_rescaled
+    np.testing.assert_allclose(output, ref_output, rtol=1e-4, atol=1e-4 * np.abs(ref_output).max())
+
+
 @pytest.mark.parametrize("n_extra_dims", [0, 1, 2])
 def test_data_aware_algo_with_different_activation_dimensions(n_extra_dims):
     model = AWQMatmulModel(n_extra_dims=n_extra_dims).ov_model
