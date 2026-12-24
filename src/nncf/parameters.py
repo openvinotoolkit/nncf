@@ -69,6 +69,9 @@ class CompressWeightsMode(StrEnum):
     :param INT8_ASYM: The same as INT8_SYM mode, but weights are quantized to a primary precision asymmetrically
         with a typical non-fixed zero point.
         https://github.com/openvinotoolkit/nncf/blob/develop/docs/usage/training_time_compression/other_algorithms/LegacyQuantization.md#asymmetric-quantization
+    :param INT6_SYM: Mixed-precision weight quantization with symmetric 6-bit integers as the primary precision.
+        Supported by the OpenVINO backend in DQ format.
+    :param INT6_ASYM: Like INT6_SYM, but uses asymmetric quantization with a zero point per channel or group.
     :param INT4_SYM: Stands for a mixed-precision weights quantization with 4-bit integer as a primary precision.
         Weights are quantized to a primary precision symmetrically without zero point.
         All embeddings and the last layer are always compressed to a backup precision, which is INT8_ASYM,
@@ -96,6 +99,8 @@ class CompressWeightsMode(StrEnum):
 
     INT8_SYM = "int8_sym"
     INT8_ASYM = "int8_asym"
+    INT6_SYM = "int6_sym"
+    INT6_ASYM = "int6_asym"
     INT4_SYM = "int4_sym"
     INT4_ASYM = "int4_asym"
     INT3_SYM = "int3_sym"

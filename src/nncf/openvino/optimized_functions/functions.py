@@ -9,6 +9,8 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+import openvino as ov
+from openvino import opset13 as opset
 
 import nncf
 from nncf.common.utils.caching import disable_results_caching
@@ -28,6 +30,7 @@ from nncf.quantization.algorithms.weight_compression.weight_lowering import resh
 from nncf.tensor import Tensor
 from nncf.tensor import TensorBackend
 from nncf.tensor import TensorDataType
+from nncf.tensor.functions.openvino_numeric import DTYPE_MAP
 
 ReductionAxes = int | tuple[int, ...]
 
@@ -324,15 +327,23 @@ def get_integer_quantization_error(
 
 def astype(a: Tensor, dtype: TensorDataType) -> Tensor:
     """
-    Converts the given tensor to the specified data type. Allows to convert between u4, i4, bf16 data types which are
-    not natively supported by numpy. These data types are represented as the following data types in numpy:
-        - bfloat16 -> np.float16,
-        - uint4 -> uint8,
-        - int4 -> int8.
+    Converts a tensor to the specified OpenVINO data type. U3 and U6 casts use direct Convert
+    evaluation because the CPU plugin does not support these packed model inputs and outputs.
+
     :param a: Tensor to change data type for.
     :param dtype: Data type to convert to.
     :return: Tensor with the specified data type.
     """
+    direct_cast_types = (TensorDataType.int3, TensorDataType.uint6)
+    if a.dtype in direct_cast_types or dtype in direct_cast_types:
+        source = a.as_openvino_tensor().data
+        result = ov.Tensor(DTYPE_MAP[dtype], source.shape)
+        convert = opset.convert(opset.parameter(source.shape, source.element_type), result.element_type)
+        if not convert.evaluate([result], [source]):
+            msg = f"OpenVINO cannot convert {source.element_type} to {result.element_type}."
+            raise nncf.InternalError(msg)
+        return Tensor(result)
+
     ov_model_params = OVModelParameters(
         input_dtypes={"input": a.dtype},
         output_dtypes={"output": dtype},

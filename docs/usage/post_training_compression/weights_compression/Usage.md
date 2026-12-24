@@ -47,6 +47,8 @@ NNCF can automatically distribute precision assignments based on quantization se
 
 | Compression Mode | Element type | Scale type | Granularity              | Supported backends               | Description |
 |------------------|--------------|------------|--------------------------|----------------------------------|-------------|
+| INT6_SYM         | U6           | FP16       | Per-channel / Group-wise | OpenVINO                         | Symmetric 6-bit integers stored with a fixed offset of 32 |
+| INT6_ASYM        | U6           | FP16       | Per-channel / Group-wise | OpenVINO                         | Asymmetric 6-bit integers with a U6 zero point per channel or group |
 | INT4_SYM         | INT4         | FP16       | Per-channel / Group-wise | OpenVINO, PyTorch, ONNX, TorchFX | [Symmetric quantization](/docs/usage/Quantization.md#symmetric-quantization) |
 | INT4_ASYM        | INT4         | FP16       | Per-channel / Group-wise | OpenVINO, PyTorch, ONNX, TorchFX | [Asymmetric quantization](/docs/usage/Quantization.md#asymmetric-quantization) |
 | NF4              | FP32         | FP16       | Per-channel / Group-wise | OpenVINO                         | [NormalFloat-4](https://arxiv.org/pdf/2305.14314v1.pdf) lookup table with 16 FP32 values |

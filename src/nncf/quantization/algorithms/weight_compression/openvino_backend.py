@@ -108,7 +108,7 @@ class OVWeightCompressionAlgoBackend(WeightCompressionAlgoBackend):
 
         if res:
             ov_node = self.name_to_node_mapping[node.node_name]
-            res = ov_node.tensor_view.element_type in [ov.Type.i8, ov.Type.u8, ov.Type.i4, ov.Type.u4]
+            res = ov_node.tensor_view.element_type in [ov.Type.i8, ov.Type.u8, ov.Type.u6, ov.Type.i4, ov.Type.u4]
         return res
 
     def try_repack(self, node: NNCFNode, graph: NNCFGraph) -> tuple[bool, int, int]:
@@ -561,7 +561,7 @@ def slice_decompression(
     cache: dict[tuple[ov.Node, int | None, int, int], ov.Node],
     compressed_nodes: set[ov.Node],
 ) -> ov.Node | None:
-    compressed_types = {ov.Type.i4, ov.Type.u4, ov.Type.i8, ov.Type.u8, ov.Type.u2, ov.Type.u3}
+    compressed_types = {ov.Type.i4, ov.Type.u4, ov.Type.i8, ov.Type.u8, ov.Type.u2, ov.Type.u3, ov.Type.u6}
     key = (node, slice_axis, start, stop)
     if key in cache:
         return cache[key]
