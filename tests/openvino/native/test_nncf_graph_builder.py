@@ -59,9 +59,9 @@ def test_compare_nncf_graph_precision_synthetic_models(model, precision):
         "inception-v3",
     ),
 )
-def test_compare_nncf_graph_real_models(tmp_path, model_name):
+def test_compare_nncf_graph_real_models(model_name):
     model_cls, input_shape = get_torch_model_info(model_name)
-    ov_model = convert_torch_model(model_cls(), input_shape, tmp_path)
+    ov_model = convert_torch_model(model_cls(), input_shape)
     path_to_dot = get_actual_reference_for_current_openvino(REFERENCE_GRAPHS_DIR / f"{model_name}.dot")
     compare_nncf_graphs(ov_model, path_to_dot)
 

@@ -20,6 +20,7 @@ from nncf.openvino.graph.node_utils import get_bias_value
 from nncf.openvino.graph.node_utils import is_node_with_bias
 from nncf.quantization.algorithms.fast_bias_correction.openvino_backend import OVFastBiasCorrectionAlgoBackend
 from tests.cross_fw.test_templates.test_fast_bias_correction import TemplateTestFBCAlgorithm
+from tests.openvino.native.common import convert_torch_model
 
 
 class TestOVFBCAlgorithm(TemplateTestFBCAlgorithm):
@@ -32,13 +33,8 @@ class TestOVFBCAlgorithm(TemplateTestFBCAlgorithm):
         return OVFastBiasCorrectionAlgoBackend
 
     @staticmethod
-    def backend_specific_model(model: bool, tmp_dir: str):
-        onnx_path = f"{tmp_dir}/model.onnx"
-        torch.onnx.export(
-            model, torch.rand(model.INPUT_SIZE), onnx_path, opset_version=13, input_names=["input.1"], dynamo=False
-        )
-        ov_model = ov.convert_model(onnx_path, input=model.INPUT_SIZE)
-        return ov_model
+    def backend_specific_model(model: torch.nn.Module, tmp_dir: str) -> ov.Model:
+        return convert_torch_model(model, model.INPUT_SIZE)
 
     @staticmethod
     def fn_to_type(tensor):
@@ -48,7 +44,7 @@ class TestOVFBCAlgorithm(TemplateTestFBCAlgorithm):
     def get_transform_fn():
         def transform_fn(data_item):
             tensor, _ = data_item
-            return {"input.1": tensor}
+            return tensor
 
         return transform_fn
 
