@@ -9,16 +9,18 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+import json
 from pathlib import Path
 
+import onnxruntime as ort
 import pytest
 import torch
 from torch import nn
-from torch.quantization import FakeQuantize
 
 import nncf
 from nncf.quantization.advanced_parameters import OverflowFix
 from nncf.torch.function_hook.wrapper import get_hook_storage
+from nncf.torch.quantization.layers import NativeFakeQuantize
 from tests.common.quantization.data_generators import generate_lazy_sweep_data
 from tests.torch.helpers import BasicConvTestModel
 
@@ -52,22 +54,39 @@ def test_nncf_strip_api(strip_type: str, do_copy: bool):
 
     num_fq = 0
     for name, hook in get_hook_storage(strip_model).named_hooks():
-        assert isinstance(hook, FakeQuantize), f"{name} is {type(hook)} but expected FakeQuantize"
+        assert isinstance(hook, NativeFakeQuantize), f"{name} is {type(hook)} but expected NativeFakeQuantize"
         num_fq += 1
 
     assert num_fq == 2
 
 
+def test_native_strip_config_round_trip() -> None:
+    model = BasicConvTestModel().eval()
+    example_input = torch.tensor(generate_lazy_sweep_data(model.INPUT_SIZE), dtype=torch.float32)
+    quantized = nncf.quantize(model, nncf.Dataset([example_input]), subset_size=1)
+    stripped = nncf.strip(quantized, example_input=example_input)
+
+    config = json.loads(json.dumps(nncf.torch.get_config(stripped)))
+    restored = nncf.torch.load_from_config(BasicConvTestModel().eval(), config)
+    restored.load_state_dict(stripped.state_dict())
+
+    assert nncf.torch.get_config(restored) == config
+    torch.testing.assert_close(restored.state_dict(), stripped.state_dict())
+    with torch.no_grad():
+        torch.testing.assert_close(restored(example_input), stripped(example_input))
+
+
 def check_quantizer_operators(model: nn.Module, levels: int = 255):
-    """Check that model contains only 8bit FakeQuantize operators."""
+    """Check that all hooks are frozen 8-bit fake quantizers."""
     hook_storage = get_hook_storage(model)
     for _, hook in hook_storage.named_hooks():
-        assert isinstance(hook, FakeQuantize)
+        assert isinstance(hook, NativeFakeQuantize)
         assert hook.quant_max - hook.quant_min == levels
 
 
 @pytest.mark.parametrize("overflow_fix", (OverflowFix.DISABLE, OverflowFix.ENABLE))
-def test_strip_quantization(overflow_fix: OverflowFix, tmp_path: Path):
+@pytest.mark.parametrize("exporter", ("torch_export", "onnx_dynamo", "onnx_legacy"))
+def test_strip_quantization(overflow_fix: OverflowFix, exporter: str, tmp_path: Path) -> None:
     model = BasicConvTestModel()
     example_input = torch.tensor(generate_lazy_sweep_data(model.INPUT_SIZE), dtype=torch.float32)
     q_model = nncf.quantize(
@@ -75,7 +94,8 @@ def test_strip_quantization(overflow_fix: OverflowFix, tmp_path: Path):
         nncf.Dataset([example_input]),
         advanced_parameters=nncf.AdvancedQuantizationParameters(overflow_fix=overflow_fix),
     )
-    input_tensor = torch.Tensor(generate_lazy_sweep_data(model.INPUT_SIZE))
+    # Modify input to catch exports that reuse the example values while preserving the calibration range.
+    input_tensor = example_input.flip(-1) * 2
 
     with torch.no_grad():
         x_nncf = q_model(input_tensor)
@@ -87,4 +107,16 @@ def test_strip_quantization(overflow_fix: OverflowFix, tmp_path: Path):
     check_quantizer_operators(inference_model, 2**8 - 1)
     assert torch.all(torch.isclose(x_nncf, x_torch)), f"{x_nncf.view(-1)} != {x_torch.view(-1)}"
 
-    torch.onnx.export(inference_model, input_tensor, f"{tmp_path}/model.onnx", dynamo=False)
+    if exporter == "torch_export":
+        exported = torch.export.export(inference_model, (example_input,), strict=False)
+        with torch.no_grad():
+            output = exported.module()(input_tensor)
+    else:
+        onnx_file = tmp_path / "model.onnx"
+        torch.onnx.export(
+            inference_model, (example_input,), onnx_file, input_names=["input"], dynamo=exporter == "onnx_dynamo"
+        )
+        session = ort.InferenceSession(onnx_file)
+        output = torch.from_numpy(session.run(None, {"input": input_tensor.numpy()})[0])
+
+    torch.testing.assert_close(output, x_nncf)

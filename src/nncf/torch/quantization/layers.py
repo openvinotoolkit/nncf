@@ -1233,6 +1233,68 @@ def get_scale_shape(
     return get_per_channel_scale_shape(input_shape, is_weights, channel_idx)
 
 
+class NativeFakeQuantize(nn.Module, StatefulModuleInterface):
+    """
+    Apply fake quantization with fixed parameters for inference and export.
+
+    This module uses PyTorch's native `torch.fake_quantize_per_tensor_affine` when `ch_axis` is None
+    and `torch.fake_quantize_per_channel_affine` otherwise.
+
+    :param scale: Quantization scale.
+    :param zero_point: Quantization zero point.
+    :param quant_min: Minimum quantized value.
+    :param quant_max: Maximum quantized value.
+    :param ch_axis: Channel axis for per-channel quantization, or None for per-tensor quantization.
+    """
+
+    scale: torch.Tensor
+    zero_point: torch.Tensor
+
+    def __init__(
+        self,
+        scale: torch.Tensor,
+        zero_point: torch.Tensor,
+        quant_min: int,
+        quant_max: int,
+        ch_axis: int | None = None,
+    ) -> None:
+        super().__init__()
+        self.register_buffer("scale", scale.detach().clone())
+        self.register_buffer("zero_point", zero_point.detach().clone())
+        self.quant_min = quant_min
+        self.quant_max = quant_max
+        self.ch_axis = ch_axis
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        if self.ch_axis is not None:
+            return torch.fake_quantize_per_channel_affine(
+                x, self.scale, self.zero_point, self.ch_axis, self.quant_min, self.quant_max
+            )
+
+        return torch.fake_quantize_per_tensor_affine(x, self.scale, self.zero_point, self.quant_min, self.quant_max)
+
+    def get_config(self) -> dict[str, Any]:
+        return {
+            "quant_min": self.quant_min,
+            "quant_max": self.quant_max,
+            "ch_axis": self.ch_axis,
+            "scale_shape": list(self.scale.shape),
+            "scale_dtype": str(self.scale.dtype).removeprefix("torch."),
+            "zero_point_shape": list(self.zero_point.shape),
+            "zero_point_dtype": str(self.zero_point.dtype).removeprefix("torch."),
+        }
+
+    @classmethod
+    def from_config(cls, state: dict[str, Any]) -> "NativeFakeQuantize":
+        return cls(
+            scale=torch.ones(state["scale_shape"], dtype=getattr(torch, state["scale_dtype"])),
+            zero_point=torch.zeros(state["zero_point_shape"], dtype=getattr(torch, state["zero_point_dtype"])),
+            quant_min=state["quant_min"],
+            quant_max=state["quant_max"],
+            ch_axis=state["ch_axis"],
+        )
+
+
 class BaseWeightsDecompressor(nn.Module, ABC):
     """
     Base class for implementing weights decompression modules within NNCF.

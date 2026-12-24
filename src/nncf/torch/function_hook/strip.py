@@ -69,7 +69,7 @@ def strip_model(model: TModel, example_input: Any = None, strip_format: StripFor
 
 def replace_quantizer_to_torch_native_module(model: TModel, graph: NNCFGraph) -> TModel:
     """
-    Replaces NNCF's BaseQuantizer modules with PyTorch's FakeQuantize ones.
+    Replaces NNCF quantizers with frozen modules that use native PyTorch fake quantization operators.
 
     :param model: Target model.
     :param graph: The model graph.
@@ -80,7 +80,6 @@ def replace_quantizer_to_torch_native_module(model: TModel, graph: NNCFGraph) ->
         if not isinstance(module, BaseQuantizer):
             continue
 
-        # Replace nncf fake quantizer to torch fake quantizer
         new_fq = convert_to_torch_fakequantizer(module)
         hook_storage.set_submodule(name, new_fq)
 
