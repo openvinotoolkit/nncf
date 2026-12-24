@@ -160,7 +160,7 @@ class TemplateTestSQAlgorithm:
         ),
     )
     def test_smooth_quant_algo(self, model_cls, reference_values, tmpdir):
-        model = self.backend_specific_model(model_cls(), tmpdir)
+        model = self.backend_specific_model(model_cls().eval(), tmpdir)
         dataset = get_static_dataset(model_cls.INPUT_SIZE, self.get_transform_fn(), self.fn_to_type)
 
         quantization_algorithm = self.get_quantization_algorithm(self.get_ignored_scope(model_cls))
@@ -197,7 +197,7 @@ class TemplateTestSQAlgorithm:
         if not self.backend_supports_shared_layers() and model_cls is ShareWeghtsConvAndShareLinearModel:
             pytest.skip("Current backend does not support shared weights yet.")
 
-        model = self.backend_specific_model(model_cls(), tmpdir)
+        model = self.backend_specific_model(model_cls().eval(), tmpdir)
         nncf_graph = nncf.build_graph(model)
 
         algo = SmoothQuant()
@@ -218,7 +218,7 @@ class TemplateTestSQAlgorithm:
 
     def test_empty_stats(self, mocker, tmpdir):
         model_cls = NonZeroLinearModel
-        model = self.backend_specific_model(model_cls(), tmpdir)
+        model = self.backend_specific_model(model_cls().eval(), tmpdir)
         dataset = get_static_dataset(model_cls.INPUT_SIZE, self.get_transform_fn(), self.fn_to_type)
 
         graph = nncf.build_graph(model)
