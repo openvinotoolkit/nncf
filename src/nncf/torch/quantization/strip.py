@@ -12,9 +12,6 @@
 
 import numpy as np
 import torch
-from torch.quantization.fake_quantize import FakeQuantize
-from torchao.quantization.pt2e.observer import MinMaxObserver
-from torchao.quantization.pt2e.observer import PerChannelMinMaxObserver
 
 import nncf
 from nncf.torch.quantization.layers import AsymmetricQuantizer
@@ -23,20 +20,20 @@ from nncf.torch.quantization.layers import INT4AsymmetricWeightsDecompressor
 from nncf.torch.quantization.layers import INT4SymmetricWeightsDecompressor
 from nncf.torch.quantization.layers import INT8AsymmetricWeightsDecompressor
 from nncf.torch.quantization.layers import INT8SymmetricWeightsDecompressor
+from nncf.torch.quantization.layers import NativeFakeQuantize
 from nncf.torch.quantization.layers import SymmetricQuantizer
 from nncf.torch.quantization.quantize_functions import TuneRange
 
 SUPPORTED_NUM_BITS_FOR_STRIP_MODEL = [8]
 
 
-def convert_to_torch_fakequantizer(nncf_quantizer: BaseQuantizer) -> FakeQuantize:
+def convert_to_torch_fakequantizer(nncf_quantizer: BaseQuantizer) -> NativeFakeQuantize:
     """
-    Convert BaseQuantizer module to FakeQuantize.
+    Convert an NNCF quantizer to a frozen module using native PyTorch operators.
 
-    :param quantizer: NNCF Quantizer module.
-    :return: Instance of FakeQuantize similar to the input quantizer.
+    :param nncf_quantizer: NNCF quantizer to convert.
+    :return: A fake quantizer with fixed quantization parameters.
     """
-    # Call set_ranges in case the basic parameters impacting levels had changed
     nncf_quantizer.set_levels()
 
     if nncf_quantizer.num_bits not in SUPPORTED_NUM_BITS_FOR_STRIP_MODEL:
@@ -45,44 +42,16 @@ def convert_to_torch_fakequantizer(nncf_quantizer: BaseQuantizer) -> FakeQuantiz
             f"for num_bits in {SUPPORTED_NUM_BITS_FOR_STRIP_MODEL}."
         )
         raise nncf.InternalError(msg)
-    per_channel = nncf_quantizer.per_channel
-    scale_shape = nncf_quantizer.scale_shape
-    ch_axis = int(np.argmax(scale_shape))
-    dtype = torch.qint8 if nncf_quantizer.level_low < 0 else torch.quint8
-
-    if per_channel:
-        observer = PerChannelMinMaxObserver
-    else:
-        observer = MinMaxObserver
-
-    if isinstance(nncf_quantizer, SymmetricQuantizer):
-        qscheme = torch.per_channel_symmetric if per_channel else torch.per_tensor_symmetric
-    elif isinstance(nncf_quantizer, AsymmetricQuantizer):
-        qscheme = torch.per_channel_affine if per_channel else torch.per_tensor_affine
 
     quant_min, quant_max, scale, zero_point = nncf_quantizer.get_parameters_for_torch_fq()
-
-    fakequantizer = FakeQuantize(
-        observer=observer,
-        quant_max=quant_max,
-        quant_min=quant_min,
-        dtype=dtype,
-        qscheme=qscheme,
-        eps=nncf_quantizer.eps,
-    )
-
-    if not per_channel:
+    ch_axis = None
+    if nncf_quantizer.per_channel:
+        ch_axis = int(np.argmax(nncf_quantizer.scale_shape))
+    else:
         scale = scale.squeeze()
         zero_point = zero_point.squeeze()
 
-    fakequantizer.scale = scale
-    fakequantizer.ch_axis = ch_axis
-    fakequantizer.zero_point = zero_point
-
-    # Disable observer to save parameters
-    fakequantizer.disable_observer()
-
-    return fakequantizer
+    return NativeFakeQuantize(scale, zero_point, quant_min, quant_max, ch_axis)
 
 
 def asym_fq_to_decompressor(
