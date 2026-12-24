@@ -25,16 +25,14 @@ from nncf.quantization.algorithms.bias_correction.openvino_backend import OVBias
 from tests.cross_fw.test_templates.helpers import ConvTestModel
 from tests.cross_fw.test_templates.helpers import DepthwiseConvTestModel
 from tests.cross_fw.test_templates.helpers import MultipleConvTestModel
-from tests.cross_fw.test_templates.helpers import OneDimMM
 from tests.cross_fw.test_templates.helpers import SplittedModel
 from tests.cross_fw.test_templates.helpers import TransposeConvTestModel
 from tests.cross_fw.test_templates.test_bias_correction import TemplateTestBCAlgorithm
 from tests.openvino.native.common import compare_nncf_graphs
+from tests.openvino.native.common import convert_torch_model
 
 
 class TestOVBCAlgorithm(TemplateTestBCAlgorithm):
-    TRANSPOSE_CONV_NAME = "/conv/ConvTranspose/WithoutBiases"
-
     @staticmethod
     def list_to_backend_type(data: list) -> np.ndarray:
         return np.array(data)
@@ -44,17 +42,8 @@ class TestOVBCAlgorithm(TemplateTestBCAlgorithm):
         return OVBiasCorrectionAlgoBackend
 
     @staticmethod
-    def backend_specific_model(model: torch.nn.Module, tmp_dir: str):
-        onnx_path = f"{tmp_dir}/model.onnx"
-        torch.onnx.export(
-            model, torch.rand(model.INPUT_SIZE), onnx_path, opset_version=13, input_names=["input.1"], dynamo=False
-        )
-        ov_model = ov.convert_model(onnx_path)
-        if isinstance(model, TransposeConvTestModel):
-            for node in ov_model.get_ops():
-                if node.get_type_name() == "ConvolutionBackpropData":
-                    node.set_friendly_name(TestOVBCAlgorithm.TRANSPOSE_CONV_NAME)
-        return ov_model
+    def backend_specific_model(model: torch.nn.Module, tmp_dir: str) -> ov.Model:
+        return convert_torch_model(model, model.INPUT_SIZE)
 
     @staticmethod
     def fn_to_type(tensor) -> np.ndarray:
@@ -64,16 +53,19 @@ class TestOVBCAlgorithm(TemplateTestBCAlgorithm):
     def get_transform_fn() -> callable:
         def transform_fn(data_item):
             tensor, _ = data_item
-            return {"input.1": tensor}
+            return tensor
 
         return transform_fn
 
     @staticmethod
     def map_references(ref_biases: dict, model_cls: Any) -> dict[str, list]:
-        if model_cls is OneDimMM:
-            return ref_biases
-        mapping = {f"{name}/WithoutBiases": val for name, val in ref_biases.items()}
-        return mapping
+        node_names = {
+            "/linear/MatMul": "MatMul_1",
+            "/conv/ConvTranspose": "ConvolutionBackpropData_1",
+            "/conv/Conv": "GroupConvolution_1" if model_cls is DepthwiseConvTestModel else "Convolution_1",
+            **{f"/conv_{index}/Conv": f"Convolution_{index}" for index in range(1, 5)},
+        }
+        return {node_names[name]: bias for name, bias in ref_biases.items()}
 
     @staticmethod
     def remove_fq_from_inputs(model: ov.Model) -> ov.Model:
@@ -98,102 +90,102 @@ class TestOVBCAlgorithm(TemplateTestBCAlgorithm):
         "layer_name, ref_data",
         (
             (
-                "/conv_1/Conv/WithoutBiases",
+                "Convolution_1",
                 {
                     "collected_inputs": {
-                        ("/Concat", 1): ("input.1", 0),
-                        ("/conv_1/Conv/WithoutBiases", 0): ("/Concat", 0),
+                        ("Concat_1", 1): ("Parameter_1", 0),
+                        ("Convolution_1", 0): ("Concat_1", 0),
                     },
                     "subgraph_data": SubgraphData(
-                        input_ids={("/conv_1/Conv/WithoutBiases", 0)},
-                        output_ids={("/Split", 0), ("/maxpool_1/MaxPool", 0), ("/Split", 1)},
+                        input_ids={("Convolution_1", 0)},
+                        output_ids={("Slice_1", 0), ("MaxPool_1", 0), ("Slice_2", 0)},
                     ),
                 },
             ),
             (
-                "/conv_2/Conv/WithoutBiases",
+                "Convolution_2",
                 {
                     "collected_inputs": {
-                        ("/conv_1/Conv/WithoutBiases", 0): ("/Concat", 0),
-                        ("/conv_2/Conv/WithoutBiases", 0): ("/maxpool_1/MaxPool", 0),
-                        ("/conv_4/Conv/WithoutBiases", 0): ("/Split", 0),
-                        ("/conv_6/Conv/WithoutBiases", 0): ("/Split", 1),
+                        ("Convolution_1", 0): ("Concat_1", 0),
+                        ("Convolution_2", 0): ("MaxPool_1", 0),
+                        ("Convolution_4", 0): ("Slice_1", 0),
+                        ("Convolution_6", 0): ("Slice_2", 0),
                     },
                     "subgraph_data": SubgraphData(
-                        input_ids={("/conv_2/Conv/WithoutBiases", 0)},
-                        output_ids={("/Relu_1", 0)},
+                        input_ids={("Convolution_2", 0)},
+                        output_ids={("Relu_2", 0)},
                     ),
                 },
             ),
             (
-                "/conv_3/Conv/WithoutBiases",
+                "Convolution_3",
                 {
                     "collected_inputs": {
-                        ("/conv_1/Conv/WithoutBiases", 0): ("/Concat", 0),
-                        ("/conv_2/Conv/WithoutBiases", 0): ("/maxpool_1/MaxPool", 0),
-                        ("/conv_3/Conv/WithoutBiases", 0): ("/Relu_1", 0),
-                        ("/conv_4/Conv/WithoutBiases", 0): ("/Split", 0),
-                        ("/conv_6/Conv/WithoutBiases", 0): ("/Split", 1),
+                        ("Convolution_1", 0): ("Concat_1", 0),
+                        ("Convolution_2", 0): ("MaxPool_1", 0),
+                        ("Convolution_3", 0): ("Relu_2", 0),
+                        ("Convolution_4", 0): ("Slice_1", 0),
+                        ("Convolution_6", 0): ("Slice_2", 0),
                     },
                     "subgraph_data": SubgraphData(
-                        input_ids={("/conv_1/Conv/WithoutBiases", 0), ("/conv_3/Conv/WithoutBiases", 0)},
-                        output_ids={("/Split", 0), ("/Split", 1)},
+                        input_ids={("Convolution_1", 0), ("Convolution_3", 0)},
+                        output_ids={("Slice_1", 0), ("Slice_2", 0)},
                     ),
                 },
             ),
             (
-                "/conv_4/Conv/WithoutBiases",
+                "Convolution_4",
                 {
                     "collected_inputs": {
-                        ("/conv_4/Conv/WithoutBiases", 0): ("/Split", 0),
-                        ("/conv_6/Conv/WithoutBiases", 0): ("/Split", 1),
+                        ("Convolution_4", 0): ("Slice_1", 0),
+                        ("Convolution_6", 0): ("Slice_2", 0),
                     },
                     "subgraph_data": SubgraphData(
-                        input_ids={("/conv_4/Conv/WithoutBiases", 0)},
-                        output_ids={("/Relu_2", 0)},
+                        input_ids={("Convolution_4", 0)},
+                        output_ids={("Relu_3", 0)},
                     ),
                 },
             ),
             (
-                "/conv_6/Conv/WithoutBiases",
+                "Convolution_6",
                 {
                     "collected_inputs": {
-                        ("/conv_5/Conv/WithoutBiases", 0): ("/Relu_2", 0),
-                        ("/conv_6/Conv/WithoutBiases", 0): ("/Split", 1),
+                        ("Convolution_5", 0): ("Relu_3", 0),
+                        ("Convolution_6", 0): ("Slice_2", 0),
                     },
                     "subgraph_data": SubgraphData(
-                        input_ids={("/conv_5/Conv/WithoutBiases", 0), ("/conv_6/Conv/WithoutBiases", 0)},
-                        output_ids={("/Add_3", 0), ("/Concat_1", 0)},
+                        input_ids={("Convolution_5", 0), ("Convolution_6", 0)},
+                        output_ids={("Add_11", 0), ("Concat_2", 0)},
                     ),
                 },
             ),
             (
-                "/conv_10/Conv/WithoutBiases",
+                "Convolution_10",
                 {
                     "collected_inputs": {
-                        ("/conv_8/Conv/WithoutBiases", 0): ("/conv_7/Conv", 0),
-                        ("/conv_9/Conv/WithoutBiases", 0): ("/Add_3", 0),
-                        ("/conv_10/Conv/WithoutBiases", 0): ("/Concat", 0),
+                        ("Convolution_8", 0): ("Add_9", 0),
+                        ("Convolution_9", 0): ("Add_11", 0),
+                        ("Convolution_10", 0): ("Concat_1", 0),
                     },
                     "subgraph_data": SubgraphData(
                         input_ids={
-                            ("/conv_8/Conv/WithoutBiases", 0),
-                            ("/conv_9/Conv/WithoutBiases", 0),
-                            ("/conv_10/Conv/WithoutBiases", 0),
+                            ("Convolution_8", 0),
+                            ("Convolution_9", 0),
+                            ("Convolution_10", 0),
                         },
-                        output_ids={("/Concat_2", 0)},
+                        output_ids={("Concat_3", 0)},
                     ),
                 },
             ),
             (
-                "/MatMul",
+                "MatMul_1",
                 {
                     "collected_inputs": {
-                        ("/MatMul", 0): ("/Reshape", 0),
+                        ("MatMul_1", 0): ("Reshape_1", 0),
                     },
                     "subgraph_data": SubgraphData(
-                        input_ids={("/MatMul", 0)},
-                        output_ids={("/Reshape_1", 0), ("/Add_4", 0)},
+                        input_ids={("MatMul_1", 0)},
+                        output_ids={("Reshape_2", 0), ("Add_15", 0)},
                     ),
                 },
             ),
@@ -208,20 +200,20 @@ class TestOVBCAlgorithm(TemplateTestBCAlgorithm):
             (
                 SplittedModel,
                 {
-                    ("/conv_1/Conv/WithoutBiases", 0): ("/Concat", 0),
-                    ("/Concat", 1): ("input.1", 0),
+                    ("Convolution_1", 0): ("Concat_1", 0),
+                    ("Concat_1", 1): ("Parameter_1", 0),
                 },
             ),
             (
                 MultipleConvTestModel,
                 {
-                    ("/conv_1/Conv/WithoutBiases", 0): ("input.1", 0),
-                    ("/conv_3/Conv/WithoutBiases", 0): ("input.1", 0),
+                    ("Convolution_1", 0): ("Parameter_1", 0),
+                    ("Convolution_3", 0): ("Parameter_1", 0),
                 },
             ),
-            (ConvTestModel, {("/conv/Conv/WithoutBiases", 0): ("input.1", 0)}),
-            (DepthwiseConvTestModel, {("/conv/Conv/WithoutBiases", 0): ("input.1", 0)}),
-            (TransposeConvTestModel, {(TRANSPOSE_CONV_NAME, 0): ("input.1", 0)}),
+            (ConvTestModel, {("Convolution_1", 0): ("Parameter_1", 0)}),
+            (DepthwiseConvTestModel, {("GroupConvolution_1", 0): ("Parameter_1", 0)}),
+            (TransposeConvTestModel, {("ConvolutionBackpropData_1", 0): ("Parameter_1", 0)}),
         ),
     )
     def test_verify_collected_stat_inputs_map(self, model_cls, ref_stat_inputs_map, tmpdir):

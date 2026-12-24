@@ -1,5 +1,5 @@
 {
-    "536/fq_weights_1": {
+    "MatMul_1/fq_weights_1": {
         "input_low": [
             [
                 -0.03401092067360878
@@ -12009,19 +12009,19 @@
             ]
         ]
     },
-    "/GlobalAveragePool/fq_output_0": {
+    "ReduceMean_1/fq_output_0": {
         "input_low": -0.0007999999797903001,
         "input_high": 0.0008062992128543556,
         "output_low": -0.0007999999797903001,
         "output_high": 0.0008062992128543556
     },
-    "/features/features.18/features.18.2/Clip/fq_output_0": {
+    "Clamp_35/fq_output_0": {
         "input_low": -0.0007999999797903001,
         "input_high": 0.0008062992128543556,
         "output_low": -0.0007999999797903001,
         "output_high": 0.0008062992128543556
     },
-    "/features/features.18/features.18.0/Conv/WithoutBiases/fq_weights_1": {
+    "Convolution_35/fq_weights_1": {
         "input_low": [
             [
                 [
@@ -47871,13 +47871,13 @@
             ]
         ]
     },
-    "/features/features.17/conv/conv.2/Conv/WithoutBiases/fq_output_0": {
+    "Convolution_34/fq_output_0": {
         "input_low": -0.0008063055574893951,
         "input_high": 0.0008000063244253397,
         "output_low": -0.0008063055574893951,
         "output_high": 0.0008000063244253397
     },
-    "/features/features.17/conv/conv.2/Conv/WithoutBiases/fq_weights_1": {
+    "Convolution_34/fq_weights_1": {
         "input_low": [
             [
                 [
@@ -56847,13 +56847,13 @@
             ]
         ]
     },
-    "/features/features.17/conv/conv.1/conv.1.2/Clip/fq_output_0": {
+    "Clamp_34/fq_output_0": {
         "input_low": -0.0007999999797903001,
         "input_high": 0.0008062992128543556,
         "output_low": -0.0007999999797903001,
         "output_high": 0.0008062992128543556
     },
-    "/features/features.17/conv/conv.1/conv.1.0/Conv/WithoutBiases/fq_weights_1": {
+    "GroupConvolution_17/fq_weights_1": {
         "input_low": [
             [
                 [
@@ -91423,7 +91423,7 @@
             ]
         ]
     },
-    "/features/features.17/conv/conv.0/conv.0.2/Clip/fq_output_0": {
+    "Clamp_33/fq_output_0": {
         "input_low": [
             [
                 [
@@ -110641,7 +110641,7 @@
             ]
         ]
     },
-    "/features/features.17/conv/conv.0/conv.0.0/Conv/WithoutBiases/fq_weights_1": {
+    "Convolution_33/fq_weights_1": {
         "input_low": [
             [
                 [
@@ -137531,19 +137531,19 @@
             ]
         ]
     },
-    "/features/features.16/Add/fq_output_0": {
+    "Add_10/fq_output_0": {
         "input_low": -0.0008064705180004239,
         "input_high": 0.0008001699461601675,
         "output_low": -0.0008064705180004239,
         "output_high": 0.0008001699461601675
     },
-    "/features/features.16/conv/conv.2/Conv/WithoutBiases/fq_output_0": {
+    "Convolution_32/fq_output_0": {
         "input_low": -0.0008063065470196307,
         "input_high": 0.0008000072557479143,
         "output_low": -0.0008063065470196307,
         "output_high": 0.0008000072557479143
     },
-    "/features/features.16/conv/conv.2/Conv/WithoutBiases/fq_weights_1": {
+    "Convolution_32/fq_weights_1": {
         "input_low": [
             [
                 [
@@ -142033,13 +142033,13 @@
             ]
         ]
     },
-    "/features/features.16/conv/conv.1/conv.1.2/Clip/fq_output_0": {
+    "Clamp_32/fq_output_0": {
         "input_low": -0.0007999999797903001,
         "input_high": 0.0008062992128543556,
         "output_low": -0.0007999999797903001,
         "output_high": 0.0008062992128543556
     },
-    "/features/features.16/conv/conv.1/conv.1.0/Conv/WithoutBiases/fq_weights_1": {
+    "GroupConvolution_16/fq_weights_1": {
         "input_low": [
             [
                 [
@@ -176609,7 +176609,7 @@
             ]
         ]
     },
-    "/features/features.16/conv/conv.0/conv.0.2/Clip/fq_output_0": {
+    "Clamp_31/fq_output_0": {
         "input_low": [
             [
                 [
@@ -195827,7 +195827,7 @@
             ]
         ]
     },
-    "/features/features.16/conv/conv.0/conv.0.0/Conv/WithoutBiases/fq_weights_1": {
+    "Convolution_31/fq_weights_1": {
         "input_low": [
             [
                 [
@@ -222717,19 +222717,19 @@
             ]
         ]
     },
-    "/features/features.15/Add/fq_output_0": {
+    "Add_9/fq_output_0": {
         "input_low": -0.0008064745925366879,
         "input_high": 0.0008001740206964314,
         "output_low": -0.0008064745925366879,
         "output_high": 0.0008001740206964314
     },
-    "/features/features.15/conv/conv.2/Conv/WithoutBiases/fq_output_0": {
+    "Convolution_30/fq_output_0": {
         "input_low": -0.0008063080022111535,
         "input_high": 0.0008000087109394372,
         "output_low": -0.0008063080022111535,
         "output_high": 0.0008000087109394372
     },
-    "/features/features.15/conv/conv.2/Conv/WithoutBiases/fq_weights_1": {
+    "Convolution_30/fq_weights_1": {
         "input_low": [
             [
                 [
@@ -227219,13 +227219,13 @@
             ]
         ]
     },
-    "/features/features.15/conv/conv.1/conv.1.2/Clip/fq_output_0": {
+    "Clamp_30/fq_output_0": {
         "input_low": -0.0007999999797903001,
         "input_high": 0.0008062992128543556,
         "output_low": -0.0007999999797903001,
         "output_high": 0.0008062992128543556
     },
-    "/features/features.15/conv/conv.1/conv.1.0/Conv/WithoutBiases/fq_weights_1": {
+    "GroupConvolution_15/fq_weights_1": {
         "input_low": [
             [
                 [
@@ -261795,7 +261795,7 @@
             ]
         ]
     },
-    "/features/features.15/conv/conv.0/conv.0.2/Clip/fq_output_0": {
+    "Clamp_29/fq_output_0": {
         "input_low": [
             [
                 [
@@ -281013,7 +281013,7 @@
             ]
         ]
     },
-    "/features/features.15/conv/conv.0/conv.0.0/Conv/WithoutBiases/fq_weights_1": {
+    "Convolution_29/fq_weights_1": {
         "input_low": [
             [
                 [
@@ -307903,13 +307903,13 @@
             ]
         ]
     },
-    "/features/features.14/conv/conv.2/Conv/WithoutBiases/fq_output_0": {
+    "Convolution_28/fq_output_0": {
         "input_low": -0.0008064779103733599,
         "input_high": 0.0008001772803254426,
         "output_low": -0.0008064779103733599,
         "output_high": 0.0008001772803254426
     },
-    "/features/features.14/conv/conv.2/Conv/WithoutBiases/fq_weights_1": {
+    "Convolution_28/fq_weights_1": {
         "input_low": [
             [
                 [
@@ -312399,13 +312399,13 @@
             ]
         ]
     },
-    "/features/features.14/conv/conv.1/conv.1.2/Clip/fq_output_0": {
+    "Clamp_28/fq_output_0": {
         "input_low": -0.0007999999797903001,
         "input_high": 0.0008062992128543556,
         "output_low": -0.0007999999797903001,
         "output_high": 0.0008062992128543556
     },
-    "/features/features.14/conv/conv.1/conv.1.0/Conv/WithoutBiases/fq_weights_1": {
+    "GroupConvolution_14/fq_weights_1": {
         "input_low": [
             [
                 [
@@ -333151,7 +333151,7 @@
             ]
         ]
     },
-    "/features/features.14/conv/conv.0/conv.0.2/Clip/fq_output_0": {
+    "Clamp_27/fq_output_0": {
         "input_low": [
             [
                 [
@@ -344689,7 +344689,7 @@
             ]
         ]
     },
-    "/features/features.14/conv/conv.0/conv.0.0/Conv/WithoutBiases/fq_weights_1": {
+    "Convolution_27/fq_weights_1": {
         "input_low": [
             [
                 [
@@ -360827,19 +360827,19 @@
             ]
         ]
     },
-    "/features/features.13/Add/fq_output_0": {
+    "Add_8/fq_output_0": {
         "input_low": -0.0008042515255510807,
         "input_high": 0.0008105842280201614,
         "output_low": -0.0008042515255510807,
         "output_high": 0.0008105842280201614
     },
-    "/features/features.13/conv/conv.2/Conv/WithoutBiases/fq_output_0": {
+    "Convolution_26/fq_output_0": {
         "input_low": -0.0008065186557359993,
         "input_high": 0.0008002177346497774,
         "output_low": -0.0008065186557359993,
         "output_high": 0.0008002177346497774
     },
-    "/features/features.13/conv/conv.2/Conv/WithoutBiases/fq_weights_1": {
+    "Convolution_26/fq_weights_1": {
         "input_low": [
             [
                 [
@@ -363537,13 +363537,13 @@
             ]
         ]
     },
-    "/features/features.13/conv/conv.1/conv.1.2/Clip/fq_output_0": {
+    "Clamp_26/fq_output_0": {
         "input_low": -0.0007999999797903001,
         "input_high": 0.0008062992128543556,
         "output_low": -0.0007999999797903001,
         "output_high": 0.0008062992128543556
     },
-    "/features/features.13/conv/conv.1/conv.1.0/Conv/WithoutBiases/fq_weights_1": {
+    "GroupConvolution_13/fq_weights_1": {
         "input_low": [
             [
                 [
@@ -384289,7 +384289,7 @@
             ]
         ]
     },
-    "/features/features.13/conv/conv.0/conv.0.2/Clip/fq_output_0": {
+    "Clamp_25/fq_output_0": {
         "input_low": [
             [
                 [
@@ -395827,7 +395827,7 @@
             ]
         ]
     },
-    "/features/features.13/conv/conv.0/conv.0.0/Conv/WithoutBiases/fq_weights_1": {
+    "Convolution_25/fq_weights_1": {
         "input_low": [
             [
                 [
@@ -411965,19 +411965,19 @@
             ]
         ]
     },
-    "/features/features.12/Add/fq_output_0": {
+    "Add_7/fq_output_0": {
         "input_low": -0.0008042202098295093,
         "input_high": 0.0008105526212602854,
         "output_low": -0.0008042202098295093,
         "output_high": 0.0008105526212602854
     },
-    "/features/features.12/conv/conv.2/Conv/WithoutBiases/fq_output_0": {
+    "Convolution_24/fq_output_0": {
         "input_low": -0.000800221343524754,
         "input_high": 0.0008065223228186369,
         "output_low": -0.000800221343524754,
         "output_high": 0.0008065223228186369
     },
-    "/features/features.12/conv/conv.2/Conv/WithoutBiases/fq_weights_1": {
+    "Convolution_24/fq_weights_1": {
         "input_low": [
             [
                 [
@@ -414675,13 +414675,13 @@
             ]
         ]
     },
-    "/features/features.12/conv/conv.1/conv.1.2/Clip/fq_output_0": {
+    "Clamp_24/fq_output_0": {
         "input_low": -0.0007999999797903001,
         "input_high": 0.0008062992128543556,
         "output_low": -0.0007999999797903001,
         "output_high": 0.0008062992128543556
     },
-    "/features/features.12/conv/conv.1/conv.1.0/Conv/WithoutBiases/fq_weights_1": {
+    "GroupConvolution_12/fq_weights_1": {
         "input_low": [
             [
                 [
@@ -435427,7 +435427,7 @@
             ]
         ]
     },
-    "/features/features.12/conv/conv.0/conv.0.2/Clip/fq_output_0": {
+    "Clamp_23/fq_output_0": {
         "input_low": [
             [
                 [
@@ -446965,7 +446965,7 @@
             ]
         ]
     },
-    "/features/features.12/conv/conv.0/conv.0.0/Conv/WithoutBiases/fq_weights_1": {
+    "Convolution_23/fq_weights_1": {
         "input_low": [
             [
                 [
@@ -463103,13 +463103,13 @@
             ]
         ]
     },
-    "/features/features.11/conv/conv.2/Conv/WithoutBiases/fq_output_0": {
+    "Convolution_22/fq_output_0": {
         "input_low": -0.0008041336550377309,
         "input_high": 0.000810465426184237,
         "output_low": -0.0008041336550377309,
         "output_high": 0.000810465426184237
     },
-    "/features/features.11/conv/conv.2/Conv/WithoutBiases/fq_weights_1": {
+    "Convolution_22/fq_weights_1": {
         "input_low": [
             [
                 [
@@ -465807,13 +465807,13 @@
             ]
         ]
     },
-    "/features/features.11/conv/conv.1/conv.1.2/Clip/fq_output_0": {
+    "Clamp_22/fq_output_0": {
         "input_low": -0.0007999999797903001,
         "input_high": 0.0008062992128543556,
         "output_low": -0.0007999999797903001,
         "output_high": 0.0008062992128543556
     },
-    "/features/features.11/conv/conv.1/conv.1.0/Conv/WithoutBiases/fq_weights_1": {
+    "GroupConvolution_11/fq_weights_1": {
         "input_low": [
             [
                 [
@@ -479647,7 +479647,7 @@
             ]
         ]
     },
-    "/features/features.11/conv/conv.0/conv.0.2/Clip/fq_output_0": {
+    "Clamp_21/fq_output_0": {
         "input_low": [
             [
                 [
@@ -487345,7 +487345,7 @@
             ]
         ]
     },
-    "/features/features.11/conv/conv.0/conv.0.0/Conv/WithoutBiases/fq_weights_1": {
+    "Convolution_21/fq_weights_1": {
         "input_low": [
             [
                 [
@@ -498107,19 +498107,19 @@
             ]
         ]
     },
-    "/features/features.10/Add/fq_output_0": {
+    "Add_6/fq_output_0": {
         "input_low": -0.000880744366440922,
         "input_high": 0.0009017144911922514,
         "output_low": -0.000880744366440922,
         "output_high": 0.0009017144911922514
     },
-    "/features/features.10/conv/conv.2/Conv/WithoutBiases/fq_output_0": {
+    "Convolution_20/fq_output_0": {
         "input_low": -0.0008116397657431662,
         "input_high": 0.0008052988559938967,
         "output_low": -0.0008116397657431662,
         "output_high": 0.0008052988559938967
     },
-    "/features/features.10/conv/conv.2/Conv/WithoutBiases/fq_weights_1": {
+    "Convolution_20/fq_weights_1": {
         "input_low": [
             [
                 [
@@ -499921,13 +499921,13 @@
             ]
         ]
     },
-    "/features/features.10/conv/conv.1/conv.1.2/Clip/fq_output_0": {
+    "Clamp_20/fq_output_0": {
         "input_low": -0.0007999999797903001,
         "input_high": 0.0008062992128543556,
         "output_low": -0.0007999999797903001,
         "output_high": 0.0008062992128543556
     },
-    "/features/features.10/conv/conv.1/conv.1.0/Conv/WithoutBiases/fq_weights_1": {
+    "GroupConvolution_10/fq_weights_1": {
         "input_low": [
             [
                 [
@@ -513761,7 +513761,7 @@
             ]
         ]
     },
-    "/features/features.10/conv/conv.0/conv.0.2/Clip/fq_output_0": {
+    "Clamp_19/fq_output_0": {
         "input_low": [
             [
                 [
@@ -521459,7 +521459,7 @@
             ]
         ]
     },
-    "/features/features.10/conv/conv.0/conv.0.0/Conv/WithoutBiases/fq_weights_1": {
+    "Convolution_19/fq_weights_1": {
         "input_low": [
             [
                 [
@@ -532221,19 +532221,19 @@
             ]
         ]
     },
-    "/features/features.9/Add/fq_output_0": {
+    "Add_5/fq_output_0": {
         "input_low": -0.0008788705454207957,
         "input_high": 0.0008997960831038654,
         "output_low": -0.0008788705454207957,
         "output_high": 0.0008997960831038654
     },
-    "/features/features.9/conv/conv.2/Conv/WithoutBiases/fq_output_0": {
+    "Convolution_18/fq_output_0": {
         "input_low": -0.0008125996682792902,
         "input_high": 0.0008062512497417629,
         "output_low": -0.0008125996682792902,
         "output_high": 0.0008062512497417629
     },
-    "/features/features.9/conv/conv.2/Conv/WithoutBiases/fq_weights_1": {
+    "Convolution_18/fq_weights_1": {
         "input_low": [
             [
                 [
@@ -534035,13 +534035,13 @@
             ]
         ]
     },
-    "/features/features.9/conv/conv.1/conv.1.2/Clip/fq_output_0": {
+    "Clamp_18/fq_output_0": {
         "input_low": -0.0007999999797903001,
         "input_high": 0.0008062992128543556,
         "output_low": -0.0007999999797903001,
         "output_high": 0.0008062992128543556
     },
-    "/features/features.9/conv/conv.1/conv.1.0/Conv/WithoutBiases/fq_weights_1": {
+    "GroupConvolution_9/fq_weights_1": {
         "input_low": [
             [
                 [
@@ -547875,7 +547875,7 @@
             ]
         ]
     },
-    "/features/features.9/conv/conv.0/conv.0.2/Clip/fq_output_0": {
+    "Clamp_17/fq_output_0": {
         "input_low": [
             [
                 [
@@ -555573,7 +555573,7 @@
             ]
         ]
     },
-    "/features/features.9/conv/conv.0/conv.0.0/Conv/WithoutBiases/fq_weights_1": {
+    "Convolution_17/fq_weights_1": {
         "input_low": [
             [
                 [
@@ -566335,19 +566335,19 @@
             ]
         ]
     },
-    "/features/features.8/Add/fq_output_0": {
+    "Add_4/fq_output_0": {
         "input_low": -0.0008802914526313543,
         "input_high": 0.0009012508089654148,
         "output_low": -0.0008802914526313543,
         "output_high": 0.0009012508089654148
     },
-    "/features/features.8/conv/conv.2/Conv/WithoutBiases/fq_output_0": {
+    "Convolution_16/fq_output_0": {
         "input_low": -0.0008114578668028116,
         "input_high": 0.0008051183540374041,
         "output_low": -0.0008114578668028116,
         "output_high": 0.0008051183540374041
     },
-    "/features/features.8/conv/conv.2/Conv/WithoutBiases/fq_weights_1": {
+    "Convolution_16/fq_weights_1": {
         "input_low": [
             [
                 [
@@ -568149,13 +568149,13 @@
             ]
         ]
     },
-    "/features/features.8/conv/conv.1/conv.1.2/Clip/fq_output_0": {
+    "Clamp_16/fq_output_0": {
         "input_low": -0.0007999999797903001,
         "input_high": 0.0008062992128543556,
         "output_low": -0.0007999999797903001,
         "output_high": 0.0008062992128543556
     },
-    "/features/features.8/conv/conv.1/conv.1.0/Conv/WithoutBiases/fq_weights_1": {
+    "GroupConvolution_8/fq_weights_1": {
         "input_low": [
             [
                 [
@@ -581989,7 +581989,7 @@
             ]
         ]
     },
-    "/features/features.8/conv/conv.0/conv.0.2/Clip/fq_output_0": {
+    "Clamp_15/fq_output_0": {
         "input_low": [
             [
                 [
@@ -589687,7 +589687,7 @@
             ]
         ]
     },
-    "/features/features.8/conv/conv.0/conv.0.0/Conv/WithoutBiases/fq_weights_1": {
+    "Convolution_15/fq_weights_1": {
         "input_low": [
             [
                 [
@@ -600449,13 +600449,13 @@
             ]
         ]
     },
-    "/features/features.7/conv/conv.2/Conv/WithoutBiases/fq_output_0": {
+    "Convolution_14/fq_output_0": {
         "input_low": -0.0008818941423669457,
         "input_high": 0.0009028916247189045,
         "output_low": -0.0008818941423669457,
         "output_high": 0.0009028916247189045
     },
-    "/features/features.7/conv/conv.2/Conv/WithoutBiases/fq_weights_1": {
+    "Convolution_14/fq_weights_1": {
         "input_low": [
             [
                 [
@@ -602257,13 +602257,13 @@
             ]
         ]
     },
-    "/features/features.7/conv/conv.1/conv.1.2/Clip/fq_output_0": {
+    "Clamp_14/fq_output_0": {
         "input_low": -0.0008038564119488001,
         "input_high": 0.0008902211557142437,
         "output_low": -0.0008038564119488001,
         "output_high": 0.0008902211557142437
     },
-    "/features/features.7/conv/conv.1/conv.1.0/Conv/WithoutBiases/fq_weights_1": {
+    "GroupConvolution_7/fq_weights_1": {
         "input_low": [
             [
                 [
@@ -609185,7 +609185,7 @@
             ]
         ]
     },
-    "/features/features.7/conv/conv.0/conv.0.2/Clip/fq_output_0": {
+    "Clamp_13/fq_output_0": {
         "input_low": [
             [
                 [
@@ -613043,7 +613043,7 @@
             ]
         ]
     },
-    "/features/features.7/conv/conv.0/conv.0.0/Conv/WithoutBiases/fq_weights_1": {
+    "Convolution_13/fq_weights_1": {
         "input_low": [
             [
                 [
@@ -618429,19 +618429,19 @@
             ]
         ]
     },
-    "/features/features.6/Add/fq_output_0": {
+    "Add_3/fq_output_0": {
         "input_low": -0.0012412031646817923,
         "input_high": 0.0014873037580400705,
         "output_low": -0.0012412031646817923,
         "output_high": 0.0014873037580400705
     },
-    "/features/features.6/conv/conv.2/Conv/WithoutBiases/fq_output_0": {
+    "Convolution_12/fq_output_0": {
         "input_low": -0.000940569443628192,
         "input_high": 0.0010253748623654246,
         "output_low": -0.000940569443628192,
         "output_high": 0.0010253748623654246
     },
-    "/features/features.6/conv/conv.2/Conv/WithoutBiases/fq_weights_1": {
+    "Convolution_12/fq_weights_1": {
         "input_low": [
             [
                 [
@@ -619347,13 +619347,13 @@
             ]
         ]
     },
-    "/features/features.6/conv/conv.1/conv.1.2/Clip/fq_output_0": {
+    "Clamp_12/fq_output_0": {
         "input_low": -0.0008027448784559965,
         "input_high": 0.0009468272910453379,
         "output_low": -0.0008027448784559965,
         "output_high": 0.0009468272910453379
     },
-    "/features/features.6/conv/conv.1/conv.1.0/Conv/WithoutBiases/fq_weights_1": {
+    "GroupConvolution_6/fq_weights_1": {
         "input_low": [
             [
                 [
@@ -626275,7 +626275,7 @@
             ]
         ]
     },
-    "/features/features.6/conv/conv.0/conv.0.2/Clip/fq_output_0": {
+    "Clamp_11/fq_output_0": {
         "input_low": [
             [
                 [
@@ -630133,7 +630133,7 @@
             ]
         ]
     },
-    "/features/features.6/conv/conv.0/conv.0.0/Conv/WithoutBiases/fq_weights_1": {
+    "Convolution_11/fq_weights_1": {
         "input_low": [
             [
                 [
@@ -635519,19 +635519,19 @@
             ]
         ]
     },
-    "/features/features.5/Add/fq_output_0": {
+    "Add_2/fq_output_0": {
         "input_low": -0.0012821259442716837,
         "input_high": 0.0014885698910802603,
         "output_low": -0.0012821259442716837,
         "output_high": 0.0014885698910802603
     },
-    "/features/features.5/conv/conv.2/Conv/WithoutBiases/fq_output_0": {
+    "Convolution_10/fq_output_0": {
         "input_low": -0.0010025730589404702,
         "input_high": 0.0009053085814230144,
         "output_low": -0.0010025730589404702,
         "output_high": 0.0009053085814230144
     },
-    "/features/features.5/conv/conv.2/Conv/WithoutBiases/fq_weights_1": {
+    "Convolution_10/fq_weights_1": {
         "input_low": [
             [
                 [
@@ -636437,13 +636437,13 @@
             ]
         ]
     },
-    "/features/features.5/conv/conv.1/conv.1.2/Clip/fq_output_0": {
+    "Clamp_10/fq_output_0": {
         "input_low": -0.0008041118271648884,
         "input_high": 0.0009335874347016215,
         "output_low": -0.0008041118271648884,
         "output_high": 0.0009335874347016215
     },
-    "/features/features.5/conv/conv.1/conv.1.0/Conv/WithoutBiases/fq_weights_1": {
+    "GroupConvolution_5/fq_weights_1": {
         "input_low": [
             [
                 [
@@ -643365,7 +643365,7 @@
             ]
         ]
     },
-    "/features/features.5/conv/conv.0/conv.0.2/Clip/fq_output_0": {
+    "Clamp_9/fq_output_0": {
         "input_low": [
             [
                 [
@@ -647223,7 +647223,7 @@
             ]
         ]
     },
-    "/features/features.5/conv/conv.0/conv.0.0/Conv/WithoutBiases/fq_weights_1": {
+    "Convolution_9/fq_weights_1": {
         "input_low": [
             [
                 [
@@ -652609,13 +652609,13 @@
             ]
         ]
     },
-    "/features/features.4/conv/conv.2/Conv/WithoutBiases/fq_output_0": {
+    "Convolution_8/fq_output_0": {
         "input_low": -0.0012622530339285731,
         "input_high": 0.0015612078132107854,
         "output_low": -0.0012622530339285731,
         "output_high": 0.0015612078132107854
     },
-    "/features/features.4/conv/conv.2/Conv/WithoutBiases/fq_weights_1": {
+    "Convolution_8/fq_weights_1": {
         "input_low": [
             [
                 [
@@ -653521,13 +653521,13 @@
             ]
         ]
     },
-    "/features/features.4/conv/conv.1/conv.1.2/Clip/fq_output_0": {
+    "Clamp_8/fq_output_0": {
         "input_low": 0.0,
         "input_high": 0.0013283868320286274,
         "output_low": 0.0,
         "output_high": 0.0013283868320286274
     },
-    "/features/features.4/conv/conv.1/conv.1.0/Conv/WithoutBiases/fq_weights_1": {
+    "GroupConvolution_4/fq_weights_1": {
         "input_low": [
             [
                 [
@@ -658721,7 +658721,7 @@
             ]
         ]
     },
-    "/features/features.4/conv/conv.0/conv.0.2/Clip/fq_output_0": {
+    "Clamp_7/fq_output_0": {
         "input_low": [
             [
                 [
@@ -661619,7 +661619,7 @@
             ]
         ]
     },
-    "/features/features.4/conv/conv.0/conv.0.0/Conv/WithoutBiases/fq_weights_1": {
+    "Convolution_7/fq_weights_1": {
         "input_low": [
             [
                 [
@@ -665661,19 +665661,19 @@
             ]
         ]
     },
-    "/features/features.3/Add/fq_output_0": {
+    "Add_1/fq_output_0": {
         "input_low": -0.010649969801306725,
         "input_high": 0.017061686143279076,
         "output_low": -0.010649969801306725,
         "output_high": 0.017061686143279076
     },
-    "/features/features.3/conv/conv.2/Conv/WithoutBiases/fq_output_0": {
+    "Convolution_6/fq_output_0": {
         "input_low": -0.0016372223617509007,
         "input_high": 0.001501812948845327,
         "output_low": -0.0016372223617509007,
         "output_high": 0.001501812948845327
     },
-    "/features/features.3/conv/conv.2/Conv/WithoutBiases/fq_weights_1": {
+    "Convolution_6/fq_weights_1": {
         "input_low": [
             [
                 [
@@ -666355,13 +666355,13 @@
             ]
         ]
     },
-    "/features/features.3/conv/conv.1/conv.1.2/Clip/fq_output_0": {
+    "Clamp_6/fq_output_0": {
         "input_low": 0.0,
         "input_high": 0.0011980513809248805,
         "output_low": 0.0,
         "output_high": 0.0011980513809248805
     },
-    "/features/features.3/conv/conv.1/conv.1.0/Conv/WithoutBiases/fq_weights_1": {
+    "GroupConvolution_3/fq_weights_1": {
         "input_low": [
             [
                 [
@@ -671555,7 +671555,7 @@
             ]
         ]
     },
-    "/features/features.3/conv/conv.0/conv.0.2/Clip/fq_output_0": {
+    "Clamp_5/fq_output_0": {
         "input_low": [
             [
                 [
@@ -674453,7 +674453,7 @@
             ]
         ]
     },
-    "/features/features.3/conv/conv.0/conv.0.0/Conv/WithoutBiases/fq_weights_1": {
+    "Convolution_5/fq_weights_1": {
         "input_low": [
             [
                 [
@@ -678495,13 +678495,13 @@
             ]
         ]
     },
-    "/features/features.2/conv/conv.2/Conv/WithoutBiases/fq_output_0": {
+    "Convolution_4/fq_output_0": {
         "input_low": -0.010922501794993877,
         "input_high": 0.01749829389154911,
         "output_low": -0.010922501794993877,
         "output_high": 0.01749829389154911
     },
-    "/features/features.2/conv/conv.2/Conv/WithoutBiases/fq_weights_1": {
+    "Convolution_4/fq_weights_1": {
         "input_low": [
             [
                 [
@@ -679183,13 +679183,13 @@
             ]
         ]
     },
-    "/features/features.2/conv/conv.1/conv.1.2/Clip/fq_output_0": {
+    "Clamp_4/fq_output_0": {
         "input_low": 0.0,
         "input_high": 0.014501597732305527,
         "output_low": 0.0,
         "output_high": 0.014501597732305527
     },
-    "/features/features.2/conv/conv.1/conv.1.0/Conv/WithoutBiases/fq_weights_1": {
+    "GroupConvolution_2/fq_weights_1": {
         "input_low": [
             [
                 [
@@ -682655,7 +682655,7 @@
             ]
         ]
     },
-    "/features/features.2/conv/conv.0/conv.0.2/Clip/fq_output_0": {
+    "Clamp_3/fq_output_0": {
         "input_low": [
             [
                 [
@@ -684593,7 +684593,7 @@
             ]
         ]
     },
-    "/features/features.2/conv/conv.0/conv.0.0/Conv/WithoutBiases/fq_weights_1": {
+    "Convolution_3/fq_weights_1": {
         "input_low": [
             [
                 [
@@ -687291,13 +687291,13 @@
             ]
         ]
     },
-    "/features/features.1/conv/conv.1/Conv/WithoutBiases/fq_output_0": {
+    "Convolution_2/fq_output_0": {
         "input_low": -0.16946370899677277,
         "input_high": 0.14367574453353882,
         "output_low": -0.16946370899677277,
         "output_high": 0.14367574453353882
     },
-    "/features/features.1/conv/conv.1/Conv/WithoutBiases/fq_weights_1": {
+    "Convolution_2/fq_weights_1": {
         "input_low": [
             [
                 [
@@ -687755,13 +687755,13 @@
             ]
         ]
     },
-    "/features/features.1/conv/conv.0/conv.0.2/Clip/fq_output_0": {
+    "Clamp_2/fq_output_0": {
         "input_low": 0.0,
         "input_high": 0.15144237875938416,
         "output_low": 0.0,
         "output_high": 0.15144237875938416
     },
-    "/features/features.1/conv/conv.0/conv.0.0/Conv/WithoutBiases/fq_weights_1": {
+    "GroupConvolution_1/fq_weights_1": {
         "input_low": [
             [
                 [
@@ -688923,7 +688923,7 @@
             ]
         ]
     },
-    "/features/features.0/features.0.2/Clip/fq_output_0": {
+    "Clamp_1/fq_output_0": {
         "input_low": [
             [
                 [
@@ -689581,7 +689581,7 @@
             ]
         ]
     },
-    "/features/features.0/features.0.0/Conv/WithoutBiases/fq_weights_1": {
+    "Convolution_1/fq_weights_1": {
         "input_low": [
             [
                 [
@@ -690487,7 +690487,7 @@
             ]
         ]
     },
-    "input.1/fq_output_0": {
+    "Parameter_1/fq_output_0": {
         "input_low": 0.0,
         "input_high": 0.9999967813491821,
         "output_low": 0.0,

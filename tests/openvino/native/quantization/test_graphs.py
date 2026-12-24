@@ -100,7 +100,7 @@ def test_real_models_fq_placement(model_name_params, tmp_path):
     model_name, q_params = model_name_params
     params_str = "_".join([param.value for param in q_params.values()])
     model_cls, input_shape = get_torch_model_info(model_name)
-    ov_model = convert_torch_model(model_cls(), input_shape, tmp_path)
+    ov_model = convert_torch_model(model_cls(), input_shape)
 
     quantized_model = quantize_model(ov_model, q_params)
 
@@ -139,7 +139,7 @@ def test_real_models_sq_placement(model_name_params, tmp_path):
     model_name, q_params = model_name_params
 
     model_cls, input_shape = get_torch_model_info(model_name)
-    ov_model = convert_torch_model(model_cls(), input_shape, tmp_path)
+    ov_model = convert_torch_model(model_cls(), input_shape)
 
     quantized_model = smooth_quant_model(ov_model, q_params, quantize=False)
 

@@ -9,6 +9,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 import json
+from collections import Counter
 from copy import deepcopy
 from pathlib import Path
 
@@ -24,11 +25,19 @@ from tests.cross_fw.shared.openvino_version import get_openvino_version
 from tests.openvino.conftest import OPENVINO_NATIVE_TEST_ROOT
 
 
-def convert_torch_model(model: torch.nn.Module, input_shape: tuple[int], tmp_path: Path) -> ov.Model:
-    model_tmp_path = tmp_path / ("model.onnx")
+def convert_torch_model(model: torch.nn.Module, input_shape: tuple[int, ...]) -> ov.Model:
+    """Convert a PyTorch test model with stable node names for reference comparisons."""
     with torch.no_grad():
-        torch.onnx.export(model, torch.ones(input_shape), model_tmp_path, dynamo=False)
-    return ov.convert_model(model_tmp_path)
+        ov_model = ov.convert_model(model.eval(), example_input=torch.ones(input_shape), input=input_shape, dynamo=True)
+
+    # OpenVINO can generate different numeric suffixes on each conversion of the same model.
+    # Use stable names for quantization scale references and bias correction node lookups.
+    counts: Counter[str] = Counter()
+    for node in ov_model.get_ordered_ops():
+        op_type = node.get_type_name()
+        counts[op_type] += 1
+        node.set_friendly_name(f"{op_type}_{counts[op_type]}")
+    return ov_model
 
 
 def compare_nncf_graphs(model: ov.Model, path_ref_graph: str) -> None:
