@@ -12,7 +12,6 @@
 import onnx
 import pytest
 import torch
-from torchvision import models
 
 import nncf
 from tests.onnx.quantization.common import get_random_dataset_for_test
@@ -22,12 +21,12 @@ TEST_OPSETS = [7, 10, 13]  # NON SUPPORTED  # PER-TENSOR ONLY  # FULLY SUPPORTED
 
 @pytest.mark.parametrize("opset_version", TEST_OPSETS)
 def test_model_opset_version(tmp_path, opset_version):
-    model = models.mobilenet_v2(weights=models.MobileNet_V2_Weights.IMAGENET1K_V1)
-    input_shape = [1, 3, 224, 224]
-    x = torch.randn(input_shape, requires_grad=False)
-    torch.onnx.export(model, x, tmp_path / "model.onnx", opset_version=opset_version, dynamo=False)
+    model = torch.nn.Conv2d(3, 8, 3).eval()
+    x = torch.randn(1, 3, 8, 8)
+    torch.onnx.export(model, x, tmp_path / "model.onnx", opset_version=opset_version, dynamo=True)
 
     model = onnx.load_model(tmp_path / "model.onnx")
+    assert model.opset_import[0].version == opset_version
     dataset = get_random_dataset_for_test(model, False)
     if opset_version == 7:
         with pytest.raises(Exception):

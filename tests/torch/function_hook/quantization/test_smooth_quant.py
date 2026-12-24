@@ -78,7 +78,7 @@ class TestTorchSQAlgorithm(TemplateTestSQAlgorithm):
 
     @staticmethod
     def backend_specific_model(model: torch.nn.Module, tmp_dir: str) -> ov.Model:
-        return GraphModelWrapper(wrap_model(model.eval()), torch.rand(model.INPUT_SIZE))
+        return GraphModelWrapper(wrap_model(model), torch.rand(model.INPUT_SIZE))
 
     @staticmethod
     def check_scales(model: GraphModelWrapper, reference_values: dict[str, np.ndarray], model_cls) -> None:

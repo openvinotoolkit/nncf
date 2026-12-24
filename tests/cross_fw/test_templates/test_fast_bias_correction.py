@@ -125,7 +125,7 @@ class TemplateTestFBCAlgorithm:
         ids=str,
     )
     def test_update_bias(self, params: TestCase, tmpdir: Path):
-        model = self.backend_specific_model(params.model_cls(), tmpdir)
+        model = self.backend_specific_model(params.model_cls().eval(), tmpdir)
         dataset = get_static_dataset(params.model_cls.INPUT_SIZE, self.get_transform_fn(), self.fn_to_type)
 
         quantization_algorithm = self.get_quantization_algorithm()

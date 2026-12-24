@@ -120,7 +120,7 @@ class TemplateTestBCAlgorithm:
     @pytest.fixture()
     def quantized_test_model(self, tmpdir) -> TModel:
         model_cls = SplittedModel
-        model = self.backend_specific_model(model_cls(), tmpdir)
+        model = self.backend_specific_model(model_cls().eval(), tmpdir)
         dataset = Dataset(self.get_dataset(model_cls.INPUT_SIZE), self.get_transform_fn())
 
         quantization_algorithm = self.get_quantization_algorithm(disable_bias_correction=True)
@@ -164,7 +164,7 @@ class TemplateTestBCAlgorithm:
         ),
     )
     def test_update_bias(self, model_cls, ref_biases, tmpdir):
-        model = self.backend_specific_model(model_cls(), tmpdir)
+        model = self.backend_specific_model(model_cls().eval(), tmpdir)
         dataset = Dataset(self.get_dataset(model_cls.INPUT_SIZE), self.get_transform_fn())
 
         quantization_algorithm = self.get_quantization_algorithm()
@@ -188,7 +188,7 @@ class TemplateTestBCAlgorithm:
         assert subgraph_data == ref_subgraph_data
 
     def test_verify_collected_stat_inputs_map(self, model_cls, ref_stat_inputs_map, tmpdir):
-        model = self.backend_specific_model(model_cls(), tmpdir)
+        model = self.backend_specific_model(model_cls().eval(), tmpdir)
         graph = build_graph(model)
 
         bc_algo = self.get_bias_correction_algorithm()
