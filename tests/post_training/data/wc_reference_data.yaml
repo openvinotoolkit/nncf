@@ -35,7 +35,7 @@ tinyllama_data_aware_awq_scale_estimation_stateful_backend_OV:
   num_int4: 94
   num_int8: 124
 tinyllama_data_aware_awq_scale_estimation_backend_ONNX:
-  metric_value: 0.83314
+  metric_value: 0.84041
   num_int4: 188
   num_int8: 124
 tinyllama_int8_data_free_backend_TORCH:
@@ -87,7 +87,7 @@ tinyllama_scale_estimation_per_channel_backend_FX_TORCH:
   num_int4: 188
   num_int8: 124
 tinyllama_scale_estimation_per_channel_backend_ONNX:
-  metric_value: 0.78523
+  metric_value: 0.79238
   num_int4: 188
   num_int8: 124
 tinyllama_data_aware_awq_scale_estimation_backend_FX_TORCH:
