@@ -46,7 +46,6 @@ from nncf.quantization.algorithms.weight_compression.onnx_backend import ONNXWei
 from nncf.quantization.algorithms.weight_compression.parameters import CompressedWeight
 from nncf.scopes import Scope
 from nncf.tensor import Tensor
-from nncf.tensor import TensorDataType
 from tests.cross_fw.test_templates.template_test_weights_compression import TemplateWeightCompression
 from tests.onnx.common import ModelBuilder
 from tests.onnx.conftest import ONNX_TEST_ROOT
@@ -375,14 +374,6 @@ def test_raise_error_with_not_int8(mode):
 
 
 class TestONNXTemplateWeightCompression(TemplateWeightCompression):
-    @staticmethod
-    def cast_to(x: np.ndarray, dtype: TensorDataType) -> np.ndarray:
-        if dtype is TensorDataType.float32:
-            return x.astype(np.float32)
-        if dtype is TensorDataType.float16:
-            return x.astype(np.float16)
-        raise NotImplementedError
-
     @staticmethod
     def get_matmul_model() -> onnx.ModelProto:
         """

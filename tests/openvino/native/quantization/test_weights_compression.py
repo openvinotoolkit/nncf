@@ -2471,14 +2471,6 @@ class TestOVTemplateWeightCompression(TemplateWeightCompression):
         return np.array(x)
 
     @staticmethod
-    def cast_to(x: np.ndarray, dtype: TensorDataType) -> np.ndarray:
-        if dtype is TensorDataType.float32:
-            return x.astype(np.float32)
-        if dtype is TensorDataType.float16:
-            return x.astype(np.float16)
-        raise NotImplementedError
-
-    @staticmethod
     def check_weights(model: ov.Model, ref_ids: list[int], transpose_a=False) -> None:
         names = {op.get_friendly_name() for op in model.get_ordered_ops() if op.get_element_type() == ov.Type.i4}
         low_precision_nodes = {f"weights_{i}" for i in ref_ids}

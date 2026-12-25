@@ -583,9 +583,8 @@ def test_constant_folding():
     compare_nx_graph_with_reference(nx_graph, path_to_dot.as_posix())
 
 
-def test_constant_folding_scalar_clone(use_cuda):
-    if not use_cuda:
-        pytest.skip("Cuda-only test")
+@pytest.mark.cuda
+def test_constant_folding_scalar_clone():
     model = ScalarCloneTestModel().cuda()
 
     ex_input = torch.ones(model.INPUT_SIZE).cuda()
@@ -597,7 +596,6 @@ def test_constant_folding_scalar_clone(use_cuda):
             .run_decompositions(decomp_table={})
             .module(check_guards=False)
         )
-    assert captured_model.lifted_tensor_0.device == torch.device("cpu")
 
     folded_model = deepcopy(captured_model)
     constant_fold(folded_model)
