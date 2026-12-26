@@ -31,7 +31,6 @@ from nncf.quantization.advanced_parameters import AdvancedCompressionParameters
 from nncf.quantization.algorithms.smooth_quant.torch_backend import SQMultiply
 from nncf.scopes import Scope
 from nncf.tensor import Tensor
-from nncf.tensor import TensorDataType
 from nncf.torch.function_hook import get_hook_storage
 from nncf.torch.function_hook import wrap_model
 from nncf.torch.function_hook.nncf_graph.nncf_graph_builder import GraphModelWrapper
@@ -50,7 +49,6 @@ from tests.cross_fw.test_templates.helpers import SAMPEModel
 from tests.cross_fw.test_templates.template_test_weights_compression import TemplateWeightCompression
 from tests.torch.test_models.synthetic import GroupedMatMulModel
 from tests.torch.test_models.synthetic import ShortTransformer
-from tests.torch.test_tensor import cast_to
 
 REFERENCE_SCALES_DIR = TEST_ROOT / "torch" / "data" / "function_hook" / "quantization" / "reference_scales"
 SCOPED_CONFIGS_REFERENCES_DIR = (
@@ -674,10 +672,6 @@ class TestPTTemplateWeightCompression(TemplateWeightCompression):
     @staticmethod
     def to_tensor(t) -> torch.Tensor:
         return torch.tensor(t)
-
-    @staticmethod
-    def cast_to(x: torch.Tensor, dtype: TensorDataType) -> torch.Tensor:
-        return cast_to(x, dtype)
 
     @staticmethod
     def check_weights(model: torch.nn.Module, ref_ids: list[int], transpose_a=False) -> None:

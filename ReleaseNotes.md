@@ -1,5 +1,47 @@
 # Release Notes
 
+## New in Release 3.5.0
+
+- Breaking changes:
+  - Dropped support for Python 3.10; the minimum supported version is now Python 3.11 (https://github.com/openvinotoolkit/nncf/pull/4242).
+- Features:
+  - Added Quantization Aware Distillation (QAD) with absorbable LoRA workflows and model exporting for accurate 3-bit weight compression. It also includes the following NNCF changes:
+    - (PyTorch) Added the `INT2_SYM` and `INT3_SYM` modes to LoRA-QAT (https://github.com/openvinotoolkit/nncf/pull/4158).
+    - (PyTorch) Added the `GroupedMatMul` operation support for data-free weight compression (https://github.com/openvinotoolkit/nncf/pull/4241).
+    - (PyTorch) Layers with a dimension smaller than `lora_rank` are now compressed with the backup mode instead of the LoRA low-rank scope in QAD (https://github.com/openvinotoolkit/nncf/pull/4287).
+    - (PyTorch) Added a `register_parametrization`-based representation of the compressed model on strip and enabled the export of image-text-to-text models after 2-3 bit QAD (https://github.com/openvinotoolkit/nncf/pull/4288).
+    - (PyTorch) Added the [2/3-bit LLM compression example](/examples/llm_compression/torch/distillation_qad_with_lora_2_3_bit).
+  - Introduced the `nncf.Scope` class, which generalizes `nncf.IgnoredScope` for selecting nodes by names, patterns, types, and subgraphs; `nncf.IgnoredScope` is kept as an alias (https://github.com/openvinotoolkit/nncf/pull/4236).
+  - Per-layer compression settings: added `nncf.ScopedConfig` to control how individual parts of a model are compressed in `nncf.compress_weights`. Now the precision and group size can be chosen for the layers that matter most, which makes it easier to get a good balance between model size and accuracy. For example, in a Mixture-of-Experts LLM you can compress the large expert layers to INT4 to save memory, and keep the small but accuracy-critical attention and router layers in INT8.
+    - Introduced `nncf.ScopedConfig` and the `scoped_configs` parameter of `nncf.compress_weights`. Each scoped config selects layers the same way as `nncf.Scope` and sets their compression mode and group size. You can pass several scoped configs in one call to build a mixed-precision recipe (https://github.com/openvinotoolkit/nncf/pull/4171).
+    - Added the [Scoped Config](/docs/usage/ScopedConfig.md) guide (https://github.com/openvinotoolkit/nncf/pull/4299) and the [TinyLlama scoped config example](/examples/llm_compression/openvino/tiny_llama_scoped_config/README.md), which keeps attention layers in INT8 and compresses the rest of the model to INT4 (https://github.com/openvinotoolkit/nncf/pull/4290).
+  - (OpenVINO) Added the `group_size` parameter support for INT8 weight compression modes (https://github.com/openvinotoolkit/nncf/pull/4278).
+- Fixes:
+  - (ONNX) Fixed the incorrect scale shape for the `Conv` layer when grouping is disabled (https://github.com/openvinotoolkit/nncf/pull/4265).
+  - (PyTorch) Fixed the TorchFX TinyLlama weight compression example for `transformers` 5.5 (https://github.com/openvinotoolkit/nncf/pull/4289).
+- Improvements:
+  - (PyTorch) Migrated the TorchFX model extraction to the `FXModelExtractionCommand` instead of PyTorch commands (https://github.com/openvinotoolkit/nncf/pull/4183).
+- New Tutorials with NNCF:
+  - [Qwen-Image 2.1 image generation with OpenVINO](https://github.com/openvinotoolkit/openvino_notebooks/tree/latest/notebooks/qwen-image-2.1)
+  - [Visual-language assistant with MiniCPM-V 4.7 and OpenVINO](https://github.com/openvinotoolkit/openvino_notebooks/tree/latest/notebooks/minicpm-v-4.7)
+  - [Document OCR with MiniCPM-OCR and OpenVINO](https://github.com/openvinotoolkit/openvino_notebooks/tree/latest/notebooks/minicpm-ocr)
+  - [Multimodal AI with LFM3 and OpenVINO](https://github.com/openvinotoolkit/openvino_notebooks/tree/latest/notebooks/lfm3)
+  - [Laya Decision Models with OpenVINO](https://github.com/openvinotoolkit/openvino_notebooks/tree/latest/notebooks/laya-decision-models)
+  - [Video understanding with V-JEPA 2.1 and OpenVINO](https://github.com/openvinotoolkit/openvino_notebooks/tree/latest/notebooks/vjepa-2.1)
+  - [SAM 3D Body with OpenVINO on Intel GPU](https://github.com/openvinotoolkit/openvino_notebooks/tree/latest/notebooks/sam-3d-body)
+  - [Speech Understanding with SenseVoiceSmall and OpenVINO](https://github.com/openvinotoolkit/openvino_notebooks/tree/latest/notebooks/sensevoice-small)
+  - [Granite 4.0-1B text generation with OpenVINO](https://github.com/openvinotoolkit/openvino_notebooks/tree/latest/notebooks/granite-4.0)
+  - [Synchronized audio-video generation with LTX-2.3 and OpenVINO(TM)](https://github.com/openvinotoolkit/openvino_notebooks/tree/latest/notebooks/ltx2.3-audio-video)
+- Deprecations/Removals:
+  - Removed the deprecated `nncf.common.utils.logger` module (https://github.com/openvinotoolkit/nncf/pull/4244).
+  - Removed the `anomaly_stfpm_quantize_with_accuracy_control` example (https://github.com/openvinotoolkit/nncf/pull/4199).
+- Requirements:
+  - Updated `torch` to 2.14.0 (https://github.com/openvinotoolkit/nncf/pull/4230).
+  - Updated `onnx` to 1.23.0 (https://github.com/openvinotoolkit/nncf/pull/4229).
+  - Updated the `numpy` upper bound to < 2.6.0 (https://github.com/openvinotoolkit/nncf/pull/4111).
+  - Updated `optimum-intel` to 2.2.0 (https://github.com/openvinotoolkit/nncf/pull/4225) and `accelerate` to 1.15.0 (https://github.com/openvinotoolkit/nncf/pull/4234).
+  - Removed the `tabulate` dependency; tables are rendered with `rich` (https://github.com/openvinotoolkit/nncf/pull/4243).
+
 ## New in Release 3.4.0
 
 - Features:
