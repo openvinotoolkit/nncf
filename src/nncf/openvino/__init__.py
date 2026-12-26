@@ -11,3 +11,6 @@
 """
 Base subpackage for NNCF OpenVINO functionality.
 """
+
+from nncf.openvino.engine import get_calibration_device as get_calibration_device
+from nncf.openvino.engine import set_calibration_device as set_calibration_device

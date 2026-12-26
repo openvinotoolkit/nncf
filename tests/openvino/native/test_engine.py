@@ -11,9 +11,12 @@
 from functools import wraps
 
 import numpy as np
+import openvino as ov
 import pytest
 
+import nncf.openvino
 from nncf.definitions import NNCF_DATASET_RESET_STATE_KEY
+from nncf.openvino.engine import DEVICE_ENV_VARIABLE
 from nncf.openvino.engine import OVNativeEngine
 from tests.openvino.native.models import ConvModel
 from tests.openvino.native.models import LinearModel
@@ -123,3 +126,32 @@ def test_stateful_model_inference_with_controlled_resetting():
         "infer",
         "infer",
     ]
+
+
+@pytest.fixture(name="captured_devices")
+def fixture_captured_devices(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    captured_devices = []
+    original_core_compile = ov.Core.compile_model
+
+    def mock_core_compile(self, model, device_name=None, config=None):
+        captured_devices.append(device_name)
+        return original_core_compile(self, model, device_name="CPU", config=config)
+
+    monkeypatch.setattr(ov.Core, "compile_model", mock_core_compile)
+    monkeypatch.setattr("nncf.openvino.engine._device", None)
+    monkeypatch.delenv(DEVICE_ENV_VARIABLE, raising=False)
+    return captured_devices
+
+
+def test_device_selection(captured_devices: list[str], monkeypatch: pytest.MonkeyPatch) -> None:
+    model = LinearModel().ov_model
+
+    OVNativeEngine(model)
+    monkeypatch.setenv(DEVICE_ENV_VARIABLE, "ENV_DEVICE")
+    OVNativeEngine(model)
+    nncf.openvino.set_calibration_device("SET_DEVICE")
+    OVNativeEngine(model)
+    nncf.openvino.set_calibration_device(None)
+    OVNativeEngine(model)
+
+    assert captured_devices == ["CPU", "ENV_DEVICE", "SET_DEVICE", "ENV_DEVICE"]
