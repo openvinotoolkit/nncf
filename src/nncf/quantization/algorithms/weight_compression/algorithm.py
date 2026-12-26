@@ -105,7 +105,7 @@ def get_weight_compression_configuration(
 
     return {
         "mode": mode,
-        "ratio": ratio or 1,
+        "ratio": 1 if ratio is None else ratio,
         "group_size": group_size,
         "all_layers": all_layers or False,
         "awq": awq or False,

@@ -1222,6 +1222,13 @@ def test_invalid_subset_size(subset_size):
         compress_weights(model, mode=CompressWeightsMode.INT4_ASYM, ratio=0.5, dataset=dataset, subset_size=subset_size)
 
 
+def test_zero_ratio_uses_backup_mode_only():
+    model = SequentialMatmulModel().ov_model
+    compressed_model = compress_weights(model, mode=CompressWeightsMode.INT4_ASYM, ratio=0, group_size=-1)
+    weights = {op.get_friendly_name(): op for op in compressed_model.get_ordered_ops()}
+    assert [weights[f"weights_{i}"].get_element_type() for i in range(5)] == [ov.Type.u8] * 5
+
+
 def test_duplicate_names_generation():
     model = ModelNamedConsts().ov_model
     compressed_model = compress_weights(model)
