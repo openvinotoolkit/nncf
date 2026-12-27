@@ -325,8 +325,11 @@ class OVWeightCompressionAlgoBackend(WeightCompressionAlgoBackend):
 
         compression_dtype = DTYPE_MAP[compression_config.compression_dtype]
 
+        is_mxfp = compression_config.mode in [CompressWeightsMode.MXFP4, CompressWeightsMode.MXFP8_E4M3]
+        decompression_dtype = ov.Type.f32 if is_mxfp else ov.Type.f16
+
         scale_dtype = ov.Type.f16
-        if compression_config.mode in [CompressWeightsMode.MXFP4, CompressWeightsMode.MXFP8_E4M3]:
+        if is_mxfp:
             scale_dtype = ov.Type.f8e8m0
         elif compression_config.mode == CompressWeightsMode.NVFP4:
             scale_dtype = ov.Type.f8e4m3
@@ -344,10 +347,10 @@ class OVWeightCompressionAlgoBackend(WeightCompressionAlgoBackend):
             offset = 2 ** (compression_config.num_bits - 1)
             compressed_tensor = compressed_weight.tensor + offset
             compressed_const = create_ov_const_from_tensor(compressed_tensor, compression_dtype, name=const_node_name)
-            converted_const = opset.convert(compressed_const, ov.Type.f16)
+            converted_const = opset.convert(compressed_const, decompression_dtype)
 
             zero_point_const = opset.constant(offset, dtype=ov.Type.i8, name=f"{const_node_name}/zero_point")
-            zero_point_const = opset.convert(zero_point_const, ov.Type.f16)
+            zero_point_const = opset.convert(zero_point_const, decompression_dtype)
 
             converted_const = opset.subtract(
                 converted_const, zero_point_const, name=f"{const_node_name}/zero_point/subtract"
@@ -356,13 +359,13 @@ class OVWeightCompressionAlgoBackend(WeightCompressionAlgoBackend):
             compressed_const = create_ov_const_from_tensor(
                 compressed_weight.tensor, compression_dtype, name=const_node_name
             )
-            converted_const = opset.convert(compressed_const, ov.Type.f16)
+            converted_const = opset.convert(compressed_const, decompression_dtype)
 
             if compressed_weight.zero_point is not None:
                 zero_point_const = create_ov_const_from_tensor(
                     compressed_weight.zero_point, compression_dtype, name=f"{const_node_name}/zero_point"
                 )
-                zero_point_const = opset.convert(zero_point_const, ov.Type.f16)
+                zero_point_const = opset.convert(zero_point_const, decompression_dtype)
                 converted_const = opset.subtract(
                     converted_const, zero_point_const, name=f"{const_node_name}/zero_point/subtract"
                 )
@@ -381,7 +384,7 @@ class OVWeightCompressionAlgoBackend(WeightCompressionAlgoBackend):
                 name=f"{const_node_name}/dequantized_scale_{weight_port_id}",
             )
 
-        scale_const = convert_op(scale_const, ov.Type.f16)
+        scale_const = convert_op(scale_const, decompression_dtype)
 
         mul = opset.multiply(
             converted_const,
@@ -434,8 +437,13 @@ class OVWeightCompressionAlgoBackend(WeightCompressionAlgoBackend):
             #   2. To indicate that it is allowed for the compressed constant to be returned as int4/uint4 if needed
             weight = Tensor(get_const_value_as_ov_tensor(const_node))
 
+            is_mxfp = wc_params.compression_config.mode in [
+                CompressWeightsMode.MXFP4,
+                CompressWeightsMode.MXFP8_E4M3,
+            ]
+            decompression_dtype = ov.Type.f32 if is_mxfp else ov.Type.f16
             should_add_convert_node = False
-            if const_dtype != ov.Type.f16:
+            if const_dtype != decompression_dtype:
                 for inp in const_node_output.get_target_inputs():
                     if inp.get_node().get_type_name() != "Convert":
                         should_add_convert_node = True
