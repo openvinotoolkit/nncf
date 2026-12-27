@@ -1016,6 +1016,17 @@ def test_raise_error_with_data_metric_and_without_dataset(mode, metric):
         compress_weights(model, mode=mode, sensitivity_metric=metric, group_size=-1, ratio=0.8)
 
 
+def test_none_ratio_warns() -> None:
+    with pytest.warns(FutureWarning, match="ratio=None"):
+        compress_weights(IntegerModel(positive_w=False).ov_model, ratio=None)
+
+
+def test_full_ratio_without_dataset() -> None:
+    model = IntegerModel(positive_w=False).ov_model
+    metric = SensitivityMetric.MAX_ACTIVATION_VARIANCE
+    compress_weights(model, mode=CompressWeightsMode.INT4_SYM, sensitivity_metric=metric, group_size=-1, ratio=1.0)
+
+
 @pytest.mark.parametrize("mode", INT4_NF4_MODES)
 def test_call_max_var_criterion_with_dataset_by_default(mocker, mode):
     model = IntegerModel(add_batch_dimension=True, positive_w=False).ov_model

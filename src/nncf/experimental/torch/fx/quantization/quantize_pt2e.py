@@ -170,7 +170,7 @@ def compress_pt2e(
     gptq: bool = False,
     lora_correction: bool = False,
     subset_size: int = 128,
-    ratio: int = 1,
+    ratio: float = 1,
     sensitivity_metric: SensitivityMetric | None = None,
     advanced_parameters: AdvancedCompressionParameters | None = None,
 ) -> torch.fx.GraphModule:

@@ -11,6 +11,7 @@
 from typing import Any, Callable, Iterable, TypedDict, TypeVar
 
 import nncf
+from nncf.common.deprecation import warning_deprecated
 from nncf.common.graph import NNCFGraph
 from nncf.common.graph.operator_metatypes import OperatorMetatype
 from nncf.common.logging.logger import nncf_logger
@@ -39,6 +40,7 @@ from nncf.quantization.algorithms.weight_compression.algorithm import check_user
 from nncf.quantization.algorithms.weight_compression.algorithm import get_weight_compression_configuration
 from nncf.quantization.algorithms.weight_compression.algorithm import validate_scoped_configs
 from nncf.quantization.algorithms.weight_compression.config import INT8_MODES
+from nncf.quantization.algorithms.weight_compression.config import validate_group_size
 from nncf.quantization.telemetry_extractors import CompressionStartedWithCompressWeightsApi
 from nncf.quantization.telemetry_extractors import CompressionStartedWithQuantizeApi
 from nncf.quantization.telemetry_extractors import CompressionStartedWithQuantizeWithAccuracyControlApi
@@ -414,7 +416,7 @@ def compress_weights(
     model: TModel,
     *,
     mode: CompressWeightsMode = CompressWeightsMode.INT8_ASYM,
-    ratio: float | None = None,
+    ratio: float = 1,
     group_size: int | None = None,
     ignored_scope: Scope | IgnoredScope | None = None,
     all_layers: bool | None = None,
@@ -455,11 +457,11 @@ def compress_weights(
         NVFP4 - is FP4 format with E2M1 values sharing group-level E4M3 scale and FP32 per weight scale.
         The size of group is 16.
     :type mode: nncf.CompressWeightsMode
-    :param ratio: the ratio between baseline and backup precisions (e.g. 0.9 means 90% of layers quantized to NF4
-        and the rest to INT8_ASYM).
+    :param ratio: Target fraction of eligible weights compressed using `mode` rather than `backup_mode`.
+        Must satisfy `0 < ratio <= 1`. Defaults to 1.0. Passing None is deprecated.
     :type ratio: float
-    :param group_size: number of weights (e.g. 128) in the channel dimension that share quantization parameters (scale).
-        The value -1 means no grouping.
+    :param group_size: Number of weights in the channel dimension that share quantization parameters.
+        Use a positive integer for grouping or -1 for no grouping. With None, the default depends on `mode`.
     :type group_size: int
     :param ignored_scope: An ignored scope that defined the list of model control
         flow graph nodes to be ignored during quantization.
@@ -485,6 +487,8 @@ def compress_weights(
     :param lora_correction: Indicates whether to use Lora Correction algorithm.
     :type lora_correction: bool
     :param backup_mode: Defines a backup mode for mixed-precision weight compression.
+        With None, the default depends on `mode`: MXFP8_E4M3 for MXFP4 and MXFP8_E4M3,
+        FP8_E4M3 for FP4 and FP8_E4M3, and INT8_ASYM otherwise.
         NONE stands for original floating-point precision of the model weights.
             In this mode, weights are retained in their original precision without any quantization.
         INT8_SYM stands for 8-bit integer symmetric quantization without zero point.
@@ -509,6 +513,15 @@ def compress_weights(
     :type scoped_configs: list[nncf.ScopedConfig]
     :return: The non-trainable model with compressed weights.
     """
+    if ratio is None:
+        warning_deprecated("`ratio=None` is deprecated in `nncf.compress_weights`. Omit `ratio` or use `ratio=1.0`.")
+        ratio = 1.0
+    if not 0 < ratio <= 1:
+        msg = f"Invalid ratio={ratio}. Expected 0 < ratio <= 1."
+        raise nncf.ValidationError(msg)
+    if group_size is not None:
+        validate_group_size(group_size)
+
     backend = get_backend(model)
     compression_weights_impl: Callable[..., Any] | None = None
     # Validate the scoped configs here since we access the mode in the next line.

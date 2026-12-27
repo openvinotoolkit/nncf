@@ -208,6 +208,20 @@ class TemplateWeightCompression(ABC):
         Returns model wrapped with backend specific graph.
         """
 
+    @pytest.mark.parametrize("mode", [CompressWeightsMode.INT8_ASYM, CompressWeightsMode.INT4_SYM])
+    @pytest.mark.parametrize("ratio", [-0.1, 0.0, 1.1])
+    def test_invalid_ratio(self, mode: CompressWeightsMode, ratio: float) -> None:
+        model = self.get_matmul_model()
+        with pytest.raises(nncf.ValidationError, match="ratio"):
+            compress_weights(model, mode=mode, ratio=ratio)
+
+    @pytest.mark.parametrize("mode", [CompressWeightsMode.INT8_ASYM, CompressWeightsMode.INT4_SYM])
+    @pytest.mark.parametrize("group_size", [-2, 0])
+    def test_invalid_group_size(self, mode: CompressWeightsMode, group_size: int) -> None:
+        model = self.get_matmul_model()
+        with pytest.raises(nncf.ValidationError, match="group_size"):
+            compress_weights(model, mode=mode, group_size=group_size)
+
     @pytest.mark.parametrize(
         ("mode", "all_layers", "ratio", "ref_ids"),
         (
