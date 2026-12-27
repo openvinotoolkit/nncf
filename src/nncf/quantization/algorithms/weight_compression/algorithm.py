@@ -14,7 +14,7 @@ import operator
 from collections import OrderedDict
 from collections import defaultdict
 from functools import reduce
-from typing import Any, TypeVar
+from typing import TypedDict, TypeVar
 
 import nncf
 from nncf import Dataset
@@ -74,10 +74,28 @@ SUPPORTED_DATA_TYPES = [
 ]
 
 
+class WeightCompressionConfiguration(TypedDict):
+    """Weight compression arguments after resolving defaults."""
+
+    mode: CompressWeightsMode
+    ratio: float
+    group_size: int
+    all_layers: bool
+    awq: bool
+    scale_estimation: bool
+    gptq: bool
+    lora_correction: bool
+    ignored_scope: Scope | IgnoredScope
+    sensitivity_metric: SensitivityMetric
+    backup_mode: BackupMode
+    advanced_parameters: AdvancedCompressionParameters
+    scoped_configs: list[ScopedConfig] | None
+
+
 def get_weight_compression_configuration(
     mode: CompressWeightsMode = CompressWeightsMode.INT8_ASYM,
     dataset: Dataset | None = None,
-    ratio: float | None = None,
+    ratio: float = 1,
     group_size: int | None = None,
     all_layers: bool | None = None,
     awq: bool | None = None,
@@ -89,7 +107,7 @@ def get_weight_compression_configuration(
     backup_mode: BackupMode | None = None,
     advanced_parameters: AdvancedCompressionParameters | None = None,
     scoped_configs: list[ScopedConfig] | None = None,
-) -> dict[str, Any]:
+) -> WeightCompressionConfiguration:
     """
     Generates a configuration dictionary for weight compression based on the provided parameters.
     """
@@ -105,7 +123,7 @@ def get_weight_compression_configuration(
 
     return {
         "mode": mode,
-        "ratio": ratio or 1,
+        "ratio": ratio,
         "group_size": group_size,
         "all_layers": all_layers or False,
         "awq": awq or False,
@@ -199,7 +217,7 @@ def check_user_compression_configuration(
     mode: CompressWeightsMode,
     subset_size: int,
     dataset: Dataset | None,
-    ratio: float | None,
+    ratio: float,
     group_size: int | None,
     all_layers: bool | None,
     awq: bool | None,
@@ -218,7 +236,7 @@ def check_user_compression_configuration(
     """
     validate_scoped_configs(scoped_configs, advanced_parameters)
     if mode in INT8_MODES:
-        if ratio and ratio != 1:
+        if ratio != 1:
             msg = (
                 "INT8 modes require quantization of all layers in 8 bit. "
                 "Default value of `ratio` (1) cannot be overridden."
@@ -243,10 +261,6 @@ def check_user_compression_configuration(
         if unsupported_for_int8:
             msg = f"INT8 modes do not support {', '.join(unsupported_for_int8)} option(s). Set them to None."
             raise nncf.ParameterNotSupportedError(msg)
-
-    if ratio is not None and not (0 <= ratio <= 1):
-        msg = f"The ratio should be between 0 and 1, but ratio={ratio} is specified."
-        raise nncf.ValidationError(msg)
 
     values_to_check = [subset_size]
     ranks = []
@@ -310,7 +324,7 @@ def check_user_compression_configuration(
             raise nncf.ValidationError(msg)
 
     if (
-        ratio
+        ratio < 1
         and dataset is None
         and sensitivity_metric is not None
         and sensitivity_metric != SensitivityMetric.WEIGHT_QUANTIZATION_ERROR

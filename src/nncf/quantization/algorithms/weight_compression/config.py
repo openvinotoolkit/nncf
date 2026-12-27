@@ -52,6 +52,17 @@ def get_default_group_size(mode: CompressWeightsMode) -> int:
     return DEFAULT_GROUP_SIZE_FOR_NON_INT8_MODES
 
 
+def validate_group_size(group_size: int) -> None:
+    """Validate an explicit weight compression group size."""
+    if (
+        not isinstance(group_size, (int, np.integer))
+        or isinstance(group_size, bool)
+        or (group_size != -1 and group_size <= 0)
+    ):
+        msg = f"Invalid group_size={group_size}. Group size must be a positive integer or -1."
+        raise ValidationError(msg)
+
+
 @dataclass
 class WeightCompressionConfig:
     """
@@ -70,9 +81,7 @@ class WeightCompressionConfig:
     codebook_values: Tensor | None = None
 
     def __post_init__(self) -> None:
-        if self.group_size == 0 or self.group_size < -1:
-            msg = f"Invalid group_size={self.group_size}. Group size must be a positive integer or -1."
-            raise ValidationError(msg)
+        validate_group_size(self.group_size)
 
     @property
     def num_bits(self) -> int:
