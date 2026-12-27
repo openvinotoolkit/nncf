@@ -409,7 +409,8 @@ def compress_weight(
     :param weight: The weight to compress.
     :param reduction_axes: Axes, along which to reduce (collect) different statistics (e.g. min, max).
     :param config: Compression configuration.
-    :param precomputed_compressed_weight: Contains precomputed scale and zero point.
+    :param precomputed_compressed_weight: Contains precomputed scale and zero point. For float modes, it is returned
+        as is if it also contains the compressed tensor.
     :return: The compressed weight and decompression parameters as instance of CompressedWeight
     """
     precomputed_scale, precomputed_zero_point = (
@@ -419,11 +420,7 @@ def compress_weight(
     )
 
     if not config.is_integer:
-        if (
-            precomputed_compressed_weight is not None
-            and precomputed_compressed_weight.tensor is not None
-            and precomputed_compressed_weight.codebook is not None
-        ):
+        if precomputed_compressed_weight is not None and precomputed_compressed_weight.tensor is not None:
             return precomputed_compressed_weight
 
         return do_float_quantization(weight, config, reduction_axes, precomputed_scale)

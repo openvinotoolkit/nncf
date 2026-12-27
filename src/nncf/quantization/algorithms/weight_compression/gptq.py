@@ -323,12 +323,13 @@ class GPTQ:
                         if self._scale_estimation and block_compression_config.num_bits <= 4:
                             activations = [inp[..., (i1 + i) : (i1 + i + group_size)] for inp in inputs]
                             wc_statistics = self.activations_to_wc_statistics(activations)
-                            scale, zero_point = ScaleEstimation.calculate_quantization_params(
+                            compressed_weight = ScaleEstimation.calculate_quantization_params(
                                 wc_statistics,
                                 weight_tensor[:, (i1 + i) : (i1 + i + group_size)],
                                 reduction_axes,
                                 block_compression_config,
                             )
+                            scale, zero_point = compressed_weight.scale, compressed_weight.zero_point
                         else:
                             scale, zero_point = calculate_integer_quantization_params(
                                 weight_tensor[:, (i1 + i) : (i1 + i + group_size)],

@@ -326,7 +326,7 @@ class TemplateWeightCompression(ABC):
                 ),
             )
 
-        computed_scale = calc_q_params_spy.spy_return[0]
+        computed_scale = calc_q_params_spy.spy_return.scale
 
         ref_key = f"{model_type}_{'sampled' if check_sampling_activation_stats_flow else 'full'}"
         ref_path = self.get_scale_estimation_ref_path()
@@ -621,7 +621,7 @@ class TemplateWeightCompression(ABC):
         activations = [act * (i + 1) for i, act in enumerate(activations)]
         statistics = GPTQ.activations_to_wc_statistics(activations)
 
-        scale, zp = ScaleEstimation.calculate_quantization_params(
+        compressed_weight = ScaleEstimation.calculate_quantization_params(
             statistics,
             weight,
             reduction_axes,
@@ -631,6 +631,7 @@ class TemplateWeightCompression(ABC):
             initial_steps=case.initial_steps,
             scale_steps=case.scale_steps,
         )
+        scale, zp = compressed_weight.scale, compressed_weight.zero_point
 
         ref_scale = self.to_tensor(ref_scale_list).reshape(scale.shape)
         assert fns.allclose(Tensor(ref_scale), scale, atol=1e-3), (
