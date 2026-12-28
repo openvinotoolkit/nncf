@@ -8,9 +8,48 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
+import pytest
 
 from nncf.common.scopes import matches_any
 from nncf.common.scopes import should_consider_scope
+from nncf.scopes import Scope
+from nncf.scopes import Subgraph
+from nncf.scopes import get_difference_scope
+
+
+@pytest.mark.parametrize(
+    "scope_1, scope_2, ref",
+    (
+        (
+            Scope(
+                names=["A_name", "B_name"],
+                patterns=["A_pattern", "B_pattern"],
+                types=["A_type", "B_type"],
+                subgraphs=[
+                    Subgraph(inputs=["A_input"], outputs=["A_output"]),
+                    Subgraph(inputs=["B_input"], outputs=["B_output"]),
+                ],
+            ),
+            Scope(
+                names=["B_name", "C_name"],
+                patterns=["B_pattern", "C_pattern"],
+                types=["B_type", "C_type"],
+                subgraphs=[
+                    Subgraph(inputs=["B_input"], outputs=["B_output"]),
+                    Subgraph(inputs=["C_input"], outputs=["C_output"]),
+                ],
+            ),
+            Scope(
+                names=["A_name"],
+                patterns=["A_pattern"],
+                types=["A_type"],
+                subgraphs=[Subgraph(inputs=["A_input"], outputs=["A_output"])],
+            ),
+        ),
+    ),
+)
+def test_scope_diff(scope_1, scope_2, ref):
+    assert get_difference_scope(scope_1, scope_2) == ref
 
 
 def test_matches_any_exact_and_regex_prefix():
