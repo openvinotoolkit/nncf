@@ -153,6 +153,7 @@ class BiasCorrection(Algorithm):
         dataset: Dataset | None = None,
     ) -> TModel:
         self._set_backend_entity(model)
+        initial_stat_inputs_map = dict(self._collected_stat_inputs_map)
         main_transformations_layout = TransformationLayout()
         main_model_transformer = ModelTransformerFactory.create(model)
 
@@ -218,6 +219,10 @@ class BiasCorrection(Algorithm):
             # Also, we need to remove unnecessary statistics that we don't need anymore,
             # to reduce memory usage during the algorithm's pipeline.
             self._remove_unnecessary_stats(position, subgraphs_data)
+
+        # Restore the state changed above, so that the algorithm can be applied again with the same statistics.
+        self._collected_stat_inputs_map = initial_stat_inputs_map
+        self._fp_inputs.clear()
 
         return main_model_transformer.transform(main_transformations_layout)
 
