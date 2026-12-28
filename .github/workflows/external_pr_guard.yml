@@ -1,0 +1,67 @@
+name: External PR guard
+run-name: External PR guard PR#${{ github.event.pull_request.number }}
+permissions: read-all
+
+on:
+  pull_request_target:
+    types: [opened, reopened, edited]
+
+concurrency:
+  group: external-pr-guard-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  check-issue:
+    # if: >-
+    #   github.repository == 'openvinotoolkit/nncf' &&
+    #   github.event.pull_request.state == 'open' &&
+    #   (github.event.action != 'edited' || github.event.changes.body != null) &&
+    #   !contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.pull_request.author_association) &&
+    #   github.event.pull_request.user.type != 'Bot'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: read
+      pull-requests: write
+    steps:
+      - name: Verify the linked issue
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          script: |
+            const repo = context.repo;
+            const pr = context.payload.pull_request;
+            const label = 'ready-for-pr';
+            const body = (pr.body ?? '').replace(/<!--[\s\S]*?-->/g, '');
+            const reference = /(?<![\w./#-])(?:(?:openvinotoolkit\/nncf)?#|https:\/\/github\.com\/openvinotoolkit\/nncf\/issues\/)([1-9]\d*)\b/gi;
+            const numbers = new Set(Array.from(body.matchAll(reference), match => Number(match[1])));
+            if (numbers.size > 10) {
+              core.setFailed('Too many issue references to verify automatically. Please review manually.');
+              return;
+            }
+
+            for (const number of numbers) {
+              try {
+                const { data: issue } = await github.rest.issues.get({ ...repo, issue_number: number });
+                if (!issue.pull_request && issue.state === 'open' && issue.labels.some(item => item.name === label)) {
+                  return;
+                }
+              } catch (error) {
+                if (error.status !== 404) throw error;
+              }
+            }
+
+            await github.rest.issues.getLabel({ ...repo, name: label });
+            const pull = { ...repo, pull_number: pr.number };
+            const { data: current } = await github.rest.pulls.get(pull);
+            if (current.state !== 'open' || current.body !== pr.body) return;
+
+            await github.rest.issues.createComment({
+              ...repo,
+              issue_number: pr.number,
+              body: [
+                'Thanks for contributing! We closed this PR because its description does not reference an open NNCF issue labeled `ready-for-pr`.',
+                'Once a maintainer applies the label, add the issue number (for example, `#123`) or issue URL to the description and reopen this PR.',
+                '[External contribution guidelines](https://github.com/openvinotoolkit/nncf/blob/develop/CONTRIBUTING.md#external-pull-requests)',
+              ].join('\n\n'),
+            });
+            await github.rest.pulls.update({ ...pull, state: 'closed' });
