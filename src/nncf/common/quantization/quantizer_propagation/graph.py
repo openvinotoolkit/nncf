@@ -45,7 +45,6 @@ from nncf.common.quantization.quantizer_setup import QuantizationPointId
 from nncf.common.quantization.quantizer_setup import WeightQuantizationInsertionPoint
 from nncf.common.quantization.structs import QuantizerConfig
 from nncf.common.quantization.structs import UnifiedScaleType
-from nncf.common.scopes import should_consider_scope
 
 
 class QuantizerPropagationStateGraph(nx.DiGraph):  # type: ignore[misc]
@@ -85,8 +84,7 @@ class QuantizerPropagationStateGraph(nx.DiGraph):  # type: ignore[misc]
         if ignored_scopes is None:
             ignored_scopes = {}
 
-        self._ignored_scopes = list(ignored_scopes.keys())
-        self._target_scopes = deepcopy(target_scopes)
+        target_names = set(target_scopes) if target_scopes is not None else None
         self.ignored_node_keys: dict[str, IgnoreReason] = {}
 
         self._unified_scale_group_manager = UnifiedScalePropagatingQuantizerGroupManager()
@@ -129,19 +127,13 @@ class QuantizerPropagationStateGraph(nx.DiGraph):  # type: ignore[misc]
                 assert underlying_nncf_nodes
                 self.op_node_keys_to_underlying_nodes_mapping[node_key] = underlying_nncf_nodes
 
-                ignored = False
                 # For the fused-pattern nodes, will only ignore the entire pattern if the primary node in the
                 # merged pattern is in the ignored scopes. The primary node is the first one in the
                 # underlying_nncf_nodes list.
-                primary_node = underlying_nncf_nodes[0]
-                if not should_consider_scope(primary_node.node_name, self._ignored_scopes, self._target_scopes):
-                    ignored = True
-
-                if ignored:
+                primary_name = underlying_nncf_nodes[0].node_name
+                if primary_name in ignored_scopes or (target_names is not None and primary_name not in target_names):
                     qpg_node[self.IS_IN_IGNORED_SCOPES] = True
-                    self.ignored_node_keys[node_key] = ignored_scopes.get(
-                        primary_node.node_name, IgnoreReason.USER_REQUESTED
-                    )
+                    self.ignored_node_keys[node_key] = ignored_scopes.get(primary_name, IgnoreReason.USER_REQUESTED)
                     # TODO(N/A): do we need here NoopMetatype?
                     qpg_node[self.OPERATOR_METATYPE_NODE_ATTR] = NoopMetatype
                 else:

@@ -141,26 +141,6 @@ def get_difference_scope(scope_1: Scope, scope_2: Scope) -> Scope:
     )
 
 
-def convert_ignored_scope_to_list(ignored_scope: Scope | None) -> list[str]:
-    """
-    Convert the contents of the ignored `Scope` to the legacy ignored
-    scope format.
-
-    :param ignored_scope: The ignored scope.
-    :return: An ignored scope in the legacy format as list.
-    """
-    results: list[str] = []
-    if ignored_scope is None:
-        return results
-    results.extend(ignored_scope.names)
-    for p in ignored_scope.patterns:
-        results.append("{re}" + p)
-    if ignored_scope.types:
-        msg = "Legacy ignored scope format does not support operation types"
-        raise nncf.InternalError(msg)
-    return results
-
-
 def get_matched_scope_info(scope: Scope, nncf_graphs: list[NNCFGraph]) -> tuple[Scope, dict[str, set[str]]]:
     """
     Returns matched scope for provided graphs along with all found matches.

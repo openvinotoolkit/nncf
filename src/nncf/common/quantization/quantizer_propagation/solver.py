@@ -47,8 +47,6 @@ from nncf.common.quantization.structs import QuantizationScheme as QuantizationM
 from nncf.common.quantization.structs import QuantizerConfig
 from nncf.common.quantization.structs import QuantizerGroup
 from nncf.common.quantization.structs import UnifiedScaleType
-from nncf.common.scopes import matches_any
-from nncf.common.scopes import should_consider_scope
 from nncf.common.utils.debug import DEBUG_LOG_DIR
 from nncf.common.utils.debug import is_debug
 from nncf.common.utils.dot_file_rw import write_dot_graph
@@ -436,16 +434,16 @@ class QuantizerPropagationSolver:
         if quantizable_layer_nodes is None:
             return {}
 
-        weight_quantizable_node_names_vs_qconfigs = {}
-        for x in quantizable_layer_nodes:
-            node_name = x.node.node_name
-            if should_consider_scope(
-                node_name, ignored_scopes=weight_ignored_scopes, target_scopes=weight_target_scopes
-            ):
-                weight_quantizable_node_names_vs_qconfigs[node_name] = x.qconfig_list
-            else:
+        ignored_names = set(weight_ignored_scopes or ())
+        target_names = set(weight_target_scopes) if weight_target_scopes is not None else None
+        qconfigs_by_node_name = {}
+        for layer in quantizable_layer_nodes:
+            node_name = layer.node.node_name
+            if node_name in ignored_names or (target_names is not None and node_name not in target_names):
                 nncf_logger.debug(f"Ignored adding weight quantizer for: {node_name}")
-        return weight_quantizable_node_names_vs_qconfigs
+                continue
+            qconfigs_by_node_name[node_name] = layer.qconfig_list
+        return qconfigs_by_node_name
 
     def run_on_ip_graph(
         self, ip_graph: InsertionPointGraph, metatypes_for_filter: list[OperatorMetatype] | None = None
@@ -1038,11 +1036,10 @@ class QuantizerPropagationSolver:
         else:
             local_constraints = QuantizationConstraints()
 
-        act_scope_overrides = self._scope_overrides.get("activations", {})
-        for overridden_scope, scoped_override_dict in act_scope_overrides.items():
-            if matches_any(nncf_node_name, overridden_scope):
-                scope_constraints = QuantizationConstraints.from_config_dict(scoped_override_dict)
-                local_constraints = local_constraints.get_updated_constraints(scope_constraints)
+        activation_overrides = self._scope_overrides.get("activations", {}).get(nncf_node_name)
+        if activation_overrides is not None:
+            scope_constraints = QuantizationConstraints.from_config_dict(activation_overrides)
+            local_constraints = local_constraints.get_updated_constraints(scope_constraints)
 
         if self._hw_config is not None:
             constrained_config_list = local_constraints.constrain_qconfig_list(
@@ -1087,12 +1084,8 @@ class QuantizerPropagationSolver:
         else:
             qconf_list = [deepcopy(DEFAULT_QUANTIZER_CONFIG)]
 
-        op_override_params = {}
-        op_scope_overrides = self._scope_overrides.get("operations", {})
-        for overridden_scope, scoped_override_dict in op_scope_overrides.items():
-            if matches_any(nncf_node_name, overridden_scope):
-                op_override_params.update(scoped_override_dict)
-        target_input_ports = op_override_params.get("target_input_ports", metatype.target_input_ports)
+        operation_overrides = self._scope_overrides.get("operations", {}).get(nncf_node_name, {})
+        target_input_ports = operation_overrides.get("target_input_ports", metatype.target_input_ports)
 
         is_unified_scale = metatype in self._unified_scales_operation_set
         if is_unified_scale:

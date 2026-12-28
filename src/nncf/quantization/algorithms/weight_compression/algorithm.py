@@ -25,7 +25,6 @@ from nncf.common.graph.graph import get_node_names_matching_graph_pattern
 from nncf.common.graph.transformations.commands import TargetType
 from nncf.common.logging import nncf_logger
 from nncf.common.logging.track_progress import track
-from nncf.common.scopes import should_consider_scope
 from nncf.common.tensor_statistics.statistic_point import StatisticPoint
 from nncf.common.tensor_statistics.statistic_point import StatisticPointsContainer
 from nncf.common.tensor_statistics.statistics import WCTensorStatistic
@@ -1128,7 +1127,7 @@ class WeightCompression(Algorithm):
         ignored_names = self.get_ignored_node_names(graph)
 
         for i, node in enumerate(nodes_to_compress):
-            is_target_node = should_consider_scope(node.node_name, ignored_names)
+            is_target_node = node.node_name not in ignored_names
             for weight_name, weight_port_id in self._backend_entity.get_weight_names_and_port_ids(node, graph):
                 is_last_layer = i == n - 1
                 if weight_name in weight_names:
