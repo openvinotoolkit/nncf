@@ -1,10 +1,10 @@
-name: External PR guard
-run-name: External PR guard PR#${{ github.event.pull_request.number }}
+name: "[Helper] External PR guard"
+run-name: "[Helper] External PR guard #${{ github.event.pull_request.number }}"
 permissions: read-all
 
 on:
   pull_request_target:
-    types: [opened, reopened, edited]
+    types: [opened, reopened]
 
 concurrency:
   group: external-pr-guard-${{ github.event.pull_request.number }}
@@ -95,6 +95,9 @@ jobs:
                 '[External contribution guidelines](https://github.com/openvinotoolkit/nncf/blob/develop/CONTRIBUTING.md#external-pull-requests)',
               ].join('\n\n'),
             });
-            core.info(`Comment posted. Closing PR #${pr.number}.`);
-            await github.rest.pulls.update({ ...pull, state: 'closed' });
-            core.info(`Closed PR #${pr.number}.`);
+
+            // TODO(AlexanderDOkucahev): Enable after some time
+            // core.info(`Comment posted. Closing PR #${pr.number}.`);
+            // TODO(AlexanderDOkucahev): Enable after some time
+            // await github.rest.pulls.update({ ...pull, state: 'closed' });
+            // core.info(`Closed PR #${pr.number}.`);
