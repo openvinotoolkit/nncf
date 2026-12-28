@@ -31,30 +31,56 @@ jobs:
             const repo = context.repo;
             const pr = context.payload.pull_request;
             const label = 'ready-for-pr';
+            const repository = `${repo.owner}/${repo.repo}`;
+            core.info(`Checking ${repository}#${pr.number}: event=${context.payload.action}, author association=${pr.author_association}, state=${pr.state}.`);
+
             const body = (pr.body ?? '').replace(/<!--[\s\S]*?-->/g, '');
             const reference = /(?<![\w./#-])(?:(?:openvinotoolkit\/nncf)?#|https:\/\/github\.com\/openvinotoolkit\/nncf\/issues\/)([1-9]\d*)\b/gi;
             const numbers = new Set(Array.from(body.matchAll(reference), match => Number(match[1])));
             if (numbers.size > 10) {
-              core.setFailed('Too many issue references to verify automatically. Please review manually.');
+              core.setFailed(`Found ${numbers.size} distinct references (limit: 10). Leaving PR #${pr.number} open for manual review.`);
               return;
             }
+            core.info(numbers.size ? `Issue references: #${[...numbers].join(', #')}.` : 'No issue references found in the PR description.');
 
             for (const number of numbers) {
+              core.info(`Looking up ${repository}#${number}.`);
               try {
                 const { data: issue } = await github.rest.issues.get({ ...repo, issue_number: number });
-                if (!issue.pull_request && issue.state === 'open' && issue.labels.some(item => item.name === label)) {
+                if (issue.pull_request) {
+                  core.info(`#${number} is a pull request, not an issue.`);
+                } else if (issue.state !== 'open') {
+                  core.info(`Issue #${number} is ${issue.state}.`);
+                } else if (!issue.labels.some(item => item.name === label)) {
+                  core.info(`Issue #${number} is open but lacks the '${label}' label.`);
+                } else {
+                  core.info(`Issue #${number} is open and labeled '${label}'. PR #${pr.number} passes the check.`);
                   return;
                 }
               } catch (error) {
                 if (error.status !== 404) throw error;
+                core.info(`Issue #${number} was not found in ${repository} (HTTP 404).`);
               }
             }
 
-            await github.rest.issues.getLabel({ ...repo, name: label });
+            core.info(`No qualifying issue. Checking that '${label}' exists in ${repository} before closing the PR.`);
+            try {
+              await github.rest.issues.getLabel({ ...repo, name: label });
+            } catch (error) {
+              if (error.status !== 404) throw error;
+              core.setFailed(`Repository label '${label}' not found in ${repository} (HTTP 404). Check or create it at ${context.serverUrl}/${repository}/labels and rerun the check. PR #${pr.number} was not closed.`);
+              return;
+            }
+
+            core.info(`Repository label found. Rechecking the state and description of PR #${pr.number}.`);
             const pull = { ...repo, pull_number: pr.number };
             const { data: current } = await github.rest.pulls.get(pull);
-            if (current.state !== 'open' || current.body !== pr.body) return;
+            if (current.state !== 'open' || current.body !== pr.body) {
+              core.info(`Skipping PR #${pr.number}: ${current.state !== 'open' ? 'no longer open' : 'description changed since the event'}.`);
+              return;
+            }
 
+            core.info(`Posting contribution instructions on PR #${pr.number}.`);
             await github.rest.issues.createComment({
               ...repo,
               issue_number: pr.number,
@@ -64,4 +90,6 @@ jobs:
                 '[External contribution guidelines](https://github.com/openvinotoolkit/nncf/blob/develop/CONTRIBUTING.md#external-pull-requests)',
               ].join('\n\n'),
             });
+            core.info(`Comment posted. Closing PR #${pr.number}.`);
             await github.rest.pulls.update({ ...pull, state: 'closed' });
+            core.info(`Closed PR #${pr.number}.`);
