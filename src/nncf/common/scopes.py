@@ -33,8 +33,8 @@ def matches_any(tested_str: str, strs_to_match_to: Iterable[str] | str | None) -
 
     str_list = [strs_to_match_to] if isinstance(strs_to_match_to, str) else strs_to_match_to
     for item in str_list:
-        if "{re}" in item:
-            regex = item.replace("{re}", "")
+        if item.startswith("{re}"):
+            regex = item.removeprefix("{re}")
             if re.search(regex, tested_str):
                 return True
         else:
