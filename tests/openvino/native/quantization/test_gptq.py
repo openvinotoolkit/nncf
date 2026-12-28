@@ -450,3 +450,37 @@ def test_calculate_scale_linear(is_3d_weights: bool):
     )
 
     assert np.all(np.isclose(ref_weights, ov_weight.data))
+
+
+@pytest.mark.parametrize("group_size", [16, -1])
+@pytest.mark.parametrize("scale_estimation", [False, True])
+def test_3d_weights_int4_asym(group_size: int, scale_estimation: bool):
+    batch_size, out_dims, hidden_dims = 4, 20, 32
+    rng = np.random.default_rng(0)
+    weights = rng.random((batch_size, out_dims, hidden_dims), dtype=np.float32) - 0.3
+    inputs = [rng.random((batch_size, 16, hidden_dims), dtype=np.float32) for _ in range(4)]
+
+    def apply_gptq(weights: np.ndarray, inputs: list[np.ndarray]) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+        ov_model = _create_ov_model(weights, inputs[0].shape)
+        graph = build_graph(ov_model)
+        node_with_weight = graph.get_all_nodes()[1]
+        wc_params = WeightCompressionParameters(
+            weight_name="self.weight",
+            node_with_weight=node_with_weight,
+            weight_port_id=1,
+            weight_dtype=TensorDataType.float32,
+            weight_shape=weights.shape,
+            reduction_axes=(weights.ndim - 1,),
+            compression_config=WeightCompressionConfig(mode=CompressWeightsMode.INT4_ASYM, group_size=group_size),
+        )
+        gptq = GPTQ(scale_estimation=scale_estimation)
+        _, res = gptq.apply(ov_model, graph, _make_nncf_dataset(ov_model, inputs), [wc_params])
+        weight = gptq._backend_entity.get_weight(node_with_weight, 1, ov_model, graph)
+        return weight.data, res["self.weight"].scale.data, res["self.weight"].zero_point.data
+
+    actual = apply_gptq(weights, inputs)
+
+    # Each batch of the 3D weight should be quantized as an independent 2D weight
+    refs = [apply_gptq(weights[i], [inp[i] for inp in inputs]) for i in range(batch_size)]
+    for actual_value, ref_values in zip(actual, zip(*refs)):
+        np.testing.assert_allclose(actual_value, np.stack(ref_values), rtol=1e-5)
