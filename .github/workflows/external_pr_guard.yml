@@ -12,8 +12,8 @@ concurrency:
 
 jobs:
   check-issue:
-        # github.repository == 'openvinotoolkit/nncf' &&
     if: >-
+      github.repository == 'openvinotoolkit/nncf' &&
       github.event.pull_request.state == 'open' &&
       (github.event.action != 'edited' || github.event.changes.body != null) &&
       !contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.pull_request.author_association) &&
