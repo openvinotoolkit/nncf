@@ -12,12 +12,12 @@ concurrency:
 
 jobs:
   check-issue:
-    # if: >-
-    #   github.repository == 'openvinotoolkit/nncf' &&
-    #   github.event.pull_request.state == 'open' &&
-    #   (github.event.action != 'edited' || github.event.changes.body != null) &&
-    #   !contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.pull_request.author_association) &&
-    #   github.event.pull_request.user.type != 'Bot'
+        # github.repository == 'openvinotoolkit/nncf' &&
+    if: >-
+      github.event.pull_request.state == 'open' &&
+      (github.event.action != 'edited' || github.event.changes.body != null) &&
+      !contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.pull_request.author_association) &&
+      github.event.pull_request.user.type != 'Bot'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
