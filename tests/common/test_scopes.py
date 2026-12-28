@@ -9,14 +9,15 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-from nncf.common.scopes import matches_any, should_consider_scope
+from nncf.common.scopes import matches_any
+from nncf.common.scopes import should_consider_scope
 
 
 def test_matches_any_exact_and_regex_prefix():
     assert matches_any("conv_0", ["conv_0"]) is True
     assert matches_any("conv_1", ["conv_0"]) is False
-    assert matches_any("layer/conv_0", [r"{re}conv_d+"]) is True
-    assert matches_any("layer/relu_0", [r"{re}conv_d+"]) is False
+    assert matches_any("layer/conv_0", [r"{re}conv_\d+"]) is True
+    assert matches_any("layer/relu_0", [r"{re}conv_\d+"]) is False
     assert matches_any("conv_0", None) is False
 
 
@@ -28,8 +29,8 @@ def test_matches_any_literal_braced_re_not_at_prefix():
 
 def test_matches_any_regex_prefix_preserves_inner_braced_re():
     # Only the leading "{re}" prefix should be stripped from a regex pattern.
-    assert matches_any("prefix_{re}_suffix", [r"{re}prefix_{re}_suffix"]) is True
-    assert matches_any("prefix__suffix", [r"{re}prefix_{re}_suffix"]) is False
+    assert matches_any("prefix_{re}_suffix", [r"{re}prefix_\{re\}_suffix"]) is True
+    assert matches_any("prefix__suffix", [r"{re}prefix_\{re\}_suffix"]) is False
     assert matches_any("prefix_{re}_suffix", ["{re}prefix_{re}_suffix"]) is True
     assert matches_any("prefix__suffix", ["{re}prefix_{re}_suffix"]) is False
 
