@@ -20,7 +20,6 @@ from nncf.common.graph.graph import NNCFGraph
 from nncf.common.graph.graph import NNCFNode
 from nncf.common.graph.operator_metatypes import OperatorMetatype
 from nncf.common.logging.track_progress import track
-from nncf.common.scopes import should_consider_scope
 from nncf.common.utils.backend import BackendType
 from nncf.common.utils.backend import get_backend
 from nncf.data import Dataset
@@ -188,9 +187,7 @@ class SparsifyActivationsAlgorithm:
             target_names = get_target_node_names_from_target_scope(scope, graph, strict=scope.validate)
             for node_name in target_names:
                 node = graph.get_node_by_name(node_name)
-                if node.metatype not in supported_metatypes or not should_consider_scope(
-                    node.node_name, ignored_scopes=ignored_names
-                ):
+                if node.metatype not in supported_metatypes or node_name in ignored_names:
                     continue
                 if node in target_sparsity_by_node:
                     msg = f'"{node.node_name}" is matched by multiple items in `target_sparsity_by_scope`.'

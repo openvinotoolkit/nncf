@@ -27,6 +27,7 @@ from nncf.common.insertion_point_graph import InsertionPointGraph
 from nncf.common.insertion_point_graph import PostHookInsertionPoint
 from nncf.common.insertion_point_graph import PreHookInsertionPoint
 from nncf.common.quantization.quantizer_propagation.graph import QuantizerPropagationStateGraph as QPSG
+from nncf.common.quantization.quantizer_propagation.structs import IgnoreReason
 from nncf.common.quantization.quantizer_propagation.structs import PropagationPath
 from nncf.common.quantization.quantizer_propagation.structs import QuantizationTrait
 from nncf.common.quantization.quantizer_propagation.structs import QuantizerPropagationStateGraphNodeType
@@ -107,6 +108,17 @@ class TestQuantizerPropagationStateGraph:
                 assert qpg_edge_data[key] == value
 
         quant_prop_graph.run_consistency_check()
+
+    @pytest.mark.parametrize(
+        "target_names, expect_target",
+        [(None, True), ([], False), (["/F_0", "/G_0"], True), (["/F_0", "/G"], False)],
+    )
+    def test_filter_by_node_name(self, target_names: list[str] | None, expect_target: bool) -> None:
+        ip_graph = get_ip_graph_for_test(get_two_branch_mock_model_graph())
+        graph = QPSG(ip_graph, ignored_scopes={"/F_0": IgnoreReason.USER_REQUESTED}, target_scopes=target_names)
+
+        assert "5 /F_0" in graph.ignored_node_keys
+        assert ("6 /G_0" not in graph.ignored_node_keys) == expect_target
 
     def test_add_propagating_quantizer(self, mock_qp_graph):
         ref_qconf_list = [QuantizerConfig(), QuantizerConfig(num_bits=6)]

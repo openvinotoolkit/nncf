@@ -15,7 +15,6 @@ from nncf.common.graph import NNCFNode
 from nncf.common.hardware.config import HWConfig
 from nncf.common.quantization.structs import QuantizationConstraints
 from nncf.common.quantization.structs import QuantizerConfig
-from nncf.common.scopes import matches_any
 
 
 def get_scoped_quantizer_config(
@@ -27,28 +26,22 @@ def get_scoped_quantizer_config(
 
     :param base_config: The base quantizer configuration - corresponding parameters will
       be used in the returned qconfig if no override for this parameter is given.
-    :param scope_str: A string identifier of the spot in the model that will be associated with
-      this quantizer.
-    :param scope_overrides: A dictionary of scope strings vs. dict of overrides for the corresponding
-      scope.
+    :param scope_str: Exact name of the node associated with this quantizer.
+    :param scope_overrides: Quantizer configuration overrides keyed by node name.
     :return: The base configuration with overrides applied on top of it.
     """
     qconfig = deepcopy(base_config)
-    if scope_overrides is None:
-        scope_overrides = {}
-    for overridden_scope in scope_overrides:
-        if matches_any(scope_str, overridden_scope):
-            config_overrides = scope_overrides[overridden_scope]
-            if config_overrides.get("bits") is not None:
-                qconfig.num_bits = config_overrides["bits"]
-            if config_overrides.get("mode") is not None:
-                qconfig.mode = config_overrides["mode"]
-            if config_overrides.get("per_channel") is not None:
-                qconfig.per_channel = config_overrides["per_channel"]
-            if config_overrides.get("signed") is not None:
-                qconfig.signedness_to_force = config_overrides["signed"]
-            if config_overrides.get("narrow_range") is not None:
-                qconfig.narrow_range = config_overrides["narrow_range"]
+    overrides = (scope_overrides or {}).get(scope_str, {})
+    if overrides.get("bits") is not None:
+        qconfig.num_bits = overrides["bits"]
+    if overrides.get("mode") is not None:
+        qconfig.mode = overrides["mode"]
+    if overrides.get("per_channel") is not None:
+        qconfig.per_channel = overrides["per_channel"]
+    if overrides.get("signed") is not None:
+        qconfig.signedness_to_force = overrides["signed"]
+    if overrides.get("narrow_range") is not None:
+        qconfig.narrow_range = overrides["narrow_range"]
     return qconfig
 
 
@@ -80,15 +73,12 @@ def assign_qconfig_lists_to_modules(
         default_qconfig = global_weight_constraints.apply_constraints_to(default_qconfig)
     if scope_overrides_dict is None:
         scope_overrides_dict = {}
-    weight_scope_overrides_dict = scope_overrides_dict.get("weights")
+    weight_overrides = scope_overrides_dict.get("weights")
     if hw_config is not None:
         meta_vs_qconfig_map = hw_config.get_metatype_vs_quantizer_configs_map(for_weights=True)
     for node in nodes_with_weights:
-        qconfig_for_current_scope = get_scoped_quantizer_config(
-            default_qconfig, node.node_name, weight_scope_overrides_dict
-        )
         if hw_config is None:
-            qconfig_list = [qconfig_for_current_scope]
+            qconfig_list = [get_scoped_quantizer_config(default_qconfig, node.node_name, weight_overrides)]
         else:
             metatype = node.metatype
             qconfig_list = meta_vs_qconfig_map[metatype]  # type: ignore
@@ -98,10 +88,10 @@ def assign_qconfig_lists_to_modules(
                 continue  # The module will not have its weights quantized
 
             local_constraints = global_weight_constraints
-            for overridden_scope, scoped_override_dict in scope_overrides_dict.items():
-                if matches_any(node.node_name, overridden_scope):
-                    scope_constraints = QuantizationConstraints.from_config_dict(scoped_override_dict)
-                    local_constraints = local_constraints.get_updated_constraints(scope_constraints)  # type: ignore
+            node_overrides = scope_overrides_dict.get(node.node_name)
+            if node_overrides is not None:
+                scope_constraints = QuantizationConstraints.from_config_dict(node_overrides)
+                local_constraints = local_constraints.get_updated_constraints(scope_constraints)  # type: ignore
             qconfig_list = local_constraints.constrain_qconfig_list(  # type: ignore
                 node.node_name, hw_config.target_device, qconfig_list
             )
