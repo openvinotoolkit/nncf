@@ -35,7 +35,12 @@ jobs:
             core.info(`Checking ${repository}#${pr.number}: event=${context.payload.action}, author association=${pr.author_association}, state=${pr.state}.`);
 
             const body = (pr.body ?? '').replace(/<!--[\s\S]*?-->/g, '');
-            const reference = /(?<![\w./#-])(?:(?:openvinotoolkit\/nncf)?#|https:\/\/github\.com\/openvinotoolkit\/nncf\/issues\/)([1-9]\d*)\b/gi;
+            const escapeRegex = value => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+            const repoPattern = escapeRegex(repository);
+            const reference = new RegExp(
+              String.raw`(?<![\w./#-])(?:(?:${repoPattern})?#|${escapeRegex(context.serverUrl)}/${repoPattern}/issues/)([1-9]\d*)\b`,
+              'gi',
+            );
             const numbers = new Set(Array.from(body.matchAll(reference), match => Number(match[1])));
             if (numbers.size > 10) {
               core.setFailed(`Found ${numbers.size} distinct references (limit: 10). Leaving PR #${pr.number} open for manual review.`);
