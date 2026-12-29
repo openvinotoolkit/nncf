@@ -635,11 +635,13 @@ class WeightCompression(Algorithm):
 
         return ratio_defining_params
 
-    def _get_backup_config(self, weight_dtype: TensorDataType) -> WeightCompressionConfig | None:
+    def _get_backup_config(self, w_params: WeightCompressionParameters) -> WeightCompressionConfig | None:
         """
         Returns the backup weight compression configuration based on the algorithm's backup mode.
+        MXFP8_E4M3 requires the group size of 32, so the weights that do not support it are quantized
+        to INT8_ASYM per-channel instead.
 
-        :param weight_dtype: Data type of the weight tensor.
+        :param w_params: Weight compression parameters of the weight.
         :return: A WeightCompressionConfig object for the backup precision, or None if backup is
         disabled or unsupported.
         """
@@ -649,7 +651,7 @@ class WeightCompression(Algorithm):
         if self._backup_mode == BackupMode.FP8_E4M3:
             mode = CompressWeightsMode.FP8_E4M3
             group_size = self._group_size
-        elif self._backup_mode == BackupMode.MXFP8_E4M3:
+        elif self._backup_mode == BackupMode.MXFP8_E4M3 and self._supports_group_size(w_params, 32):
             mode = CompressWeightsMode.MXFP8_E4M3
             group_size = 32
         elif self._backup_mode == BackupMode.INT8_SYM:
@@ -659,9 +661,17 @@ class WeightCompression(Algorithm):
             mode = CompressWeightsMode.INT8_ASYM
             group_size = -1
 
-        if not self.is_weight_compression_supported(weight_dtype, mode):
+        if not self.is_weight_compression_supported(w_params.weight_dtype, mode):
             return None
         return WeightCompressionConfig(mode=mode, group_size=group_size)
+
+    @staticmethod
+    def _supports_group_size(w_params: WeightCompressionParameters, group_size: int) -> bool:
+        """
+        :return: True if the weight has a single reduction axis with a channel size divisible by the group size.
+        """
+        axes = w_params.reduction_axes
+        return axes is not None and len(axes) == 1 and w_params.weight_shape[axes[0]] % group_size == 0
 
     def _get_primary_config(self, group_size: int) -> WeightCompressionConfig:
         codebook_values = None
@@ -709,7 +719,7 @@ class WeightCompression(Algorithm):
             )
             for weight_param in ratio_defining_params:
                 if weight_param.node_with_weight.node_name not in primary_precision_node_names:
-                    weight_param.compression_config = self._get_backup_config(weight_param.weight_dtype)
+                    weight_param.compression_config = self._get_backup_config(weight_param)
 
     def validate_group_size(
         self,
@@ -1199,10 +1209,10 @@ class WeightCompression(Algorithm):
                                 Node with weight: {node.node_name}."""
                         raise nncf.UnsupportedModelError(msg)
 
-                    wc_config = self._get_backup_config(weight_dtype)
                     weight_params = WeightCompressionParameters(
-                        weight_name, node, weight_port_id, weight_dtype, weight_shape, reduction_axes, wc_config
+                        weight_name, node, weight_port_id, weight_dtype, weight_shape, reduction_axes, None
                     )
+                    weight_params.compression_config = self._get_backup_config(weight_params)
                     all_weight_params.append(weight_params)
                     weight_names.add(weight_name)
                 else:
@@ -1224,7 +1234,13 @@ class WeightCompression(Algorithm):
             for weight_param in ratio_defining_params:
                 if len(weight_param.reduction_axes) != 1:
                     group_size_values[weight_param.weight_name] = -1
-        if self._group_size_fallback_mode == GroupSizeFallbackMode.IGNORE:
+        if self._group_size_fallback_mode == GroupSizeFallbackMode.IGNORE and self._mode in FIXED_GROUP_SIZE_MODES:
+            # The group size of MX modes can't be adjusted, so the weights that don't support it are kept in the
+            # backup precision assigned above instead of the original precision
+            ratio_defining_params = [
+                wp for wp in ratio_defining_params if self._supports_group_size(wp, group_size_values[wp.weight_name])
+            ]
+        elif self._group_size_fallback_mode == GroupSizeFallbackMode.IGNORE:
             all_weight_params, ratio_defining_params, skipped_weight_params = self._handle_ignore_group_size_fallback(
                 all_weight_params, ratio_defining_params, skipped_weight_params, group_size_values
             )
@@ -1500,6 +1516,16 @@ class WeightCompression(Algorithm):
         ]
         group_sizes = self._get_requested_group_sizes(scoped_weight_params)
         if self._group_size_fallback_mode == GroupSizeFallbackMode.IGNORE:
+            # The group size of MX modes can't be adjusted, so the weights that don't support it are compressed to
+            # the backup precision instead of the original precision
+            mx_unsupported_names = set()
+            for wp in scoped_weight_params:
+                if wp.compression_config.mode in FIXED_GROUP_SIZE_MODES and not self._supports_group_size(
+                    wp, group_sizes[wp.weight_name]
+                ):
+                    wp.compression_config = self._get_backup_config(wp)
+                    mx_unsupported_names.add(wp.weight_name)
+            scoped_weight_params = [wp for wp in scoped_weight_params if wp.weight_name not in mx_unsupported_names]
             all_weight_params, scoped_weight_params, skipped_weight_params = self._handle_ignore_group_size_fallback(
                 all_weight_params, scoped_weight_params, skipped_weight_params, group_sizes
             )
@@ -1515,7 +1541,7 @@ class WeightCompression(Algorithm):
                     )
                 else:
                     # A valid adjusted group size wasn't found, the scoped config can not be applied
-                    w_params.compression_config = self._get_backup_config(w_params.weight_dtype)
+                    w_params.compression_config = self._get_backup_config(w_params)
             scoped_weight_params = valid_weight_params
 
         return all_weight_params, skipped_weight_params

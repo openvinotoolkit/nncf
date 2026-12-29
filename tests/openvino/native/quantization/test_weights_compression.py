@@ -2626,3 +2626,42 @@ class TestOVTemplateWeightCompression(TemplateWeightCompression):
             dump_to_json(ref_path, configs)
 
         assert configs == load_json(ref_path)
+
+    @pytest.mark.parametrize(
+        ("mode", "fallback_mode", "use_scoped_config", "ref_matmul_2"),
+        [
+            (CompressWeightsMode.MXFP4, GroupSizeFallbackMode.ERROR, False, None),
+            (CompressWeightsMode.MXFP4, GroupSizeFallbackMode.IGNORE, False, ("int8_asym", -1)),
+            (CompressWeightsMode.MXFP8_E4M3, GroupSizeFallbackMode.IGNORE, False, ("int8_asym", -1)),
+            (CompressWeightsMode.MXFP4, GroupSizeFallbackMode.IGNORE, True, ("int8_asym", -1)),
+        ],
+    )
+    def test_mx_backup_for_unsupported_group_size(self, mode, fallback_mode, use_scoped_config, ref_matmul_2):
+        """
+        The weights that don't support the group size of 32 (MatMul_2 and MatMul_3 with the channel sizes 24 and 20,
+        the convolution with several reduction axes) are compressed to INT8_ASYM per-channel instead of MXFP8.
+        The MX mode given by a scoped config that matches the MatMuls is expected to result in the same configs.
+        """
+        kwargs = dict(model=EmbeddingMatmulConvModel().ov_model, mode=mode)
+        if use_scoped_config:
+            kwargs.update(
+                mode=CompressWeightsMode.MXFP8_E4M3,
+                all_layers=True,
+                scoped_configs=[nncf.ScopedConfig(patterns=["MatMul_.*"], mode=mode)],
+            )
+        if fallback_mode == GroupSizeFallbackMode.ERROR:
+            # MatMul_2 would fail the primary MX precision with the default fallback mode
+            kwargs["ignored_scope"] = nncf.Scope(names=["MatMul_2"])
+        else:
+            kwargs["advanced_parameters"] = AdvancedCompressionParameters(group_size_fallback_mode=fallback_mode)
+        configs = self._compress_and_get_configs(**kwargs)
+
+        ref_configs = {
+            "Embedding": ("mxfp8_e4m3", 32),
+            "MatMul_1": (mode.value, 32),
+            "MatMul_2": ref_matmul_2,
+            "MatMul_3": ("int8_asym", -1),
+            "Conv": ("int8_asym", -1),
+        }
+        ref_configs = {name: config for name, config in ref_configs.items() if config is not None}
+        assert {name: (c["mode"].value, c["group_size"]) for name, c in configs.items()} == ref_configs
