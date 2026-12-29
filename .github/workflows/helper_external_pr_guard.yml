@@ -34,11 +34,18 @@ jobs:
             const repository = `${repo.owner}/${repo.repo}`;
             core.info(`Checking ${repository}#${pr.number}: event=${context.payload.action}, author association=${pr.author_association}, state=${pr.state}.`);
 
-            const body = (pr.body ?? '').replace(/<!--[\s\S]*?-->/g, '');
             const escapeRegex = value => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
             const repoPattern = escapeRegex(repository);
+            const issueUrl = `${escapeRegex(context.serverUrl)}/${repoPattern}/issues/`;
+            const issueDestination = new RegExp(String.raw`^${issueUrl}([1-9]\d*)/?(?:[?#]\S*)?$`, 'i');
+            const body = (pr.body ?? '')
+              .replace(/<!--[\s\S]*?-->/g, '')
+              .replace(/\[[^\[\]]*\]\(\s*<?([^\s)>]*)>?[^)]*\)/g, (_, destination) => {
+                const issue = destination.match(issueDestination);
+                return issue ? ` #${issue[1]} ` : ' ';
+              });
             const reference = new RegExp(
-              String.raw`(?<![\w./#-])(?:(?:${repoPattern})?#|${escapeRegex(context.serverUrl)}/${repoPattern}/issues/)([1-9]\d*)\b`,
+              String.raw`(?<![\w./#-])(?:(?:${repoPattern})?#|${issueUrl})([1-9]\d*)\b`,
               'gi',
             );
             const numbers = new Set(Array.from(body.matchAll(reference), match => Number(match[1])));
