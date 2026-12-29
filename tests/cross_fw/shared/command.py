@@ -9,6 +9,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 import os
+import re
 import signal
 import subprocess
 import sys
@@ -70,7 +71,8 @@ class Command:
 
                     self.output = []
                     for line in self.process.stdout:
-                        line = line.decode("utf-8", errors="ignore")
+                        line = line.decode("utf-8", errors="ignore").replace("\r\n", "\n")
+                        line = re.sub(r"\r\d{1,3}\.\d%(?=\r\d{1,3}\.\d%)", "", line)
                         self.output.append(line)
                         if stdout:
                             sys.stdout.write(line)

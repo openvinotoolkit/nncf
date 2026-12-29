@@ -12,9 +12,21 @@ import subprocess
 import sys
 from pathlib import Path
 from typing import Callable
+from urllib.parse import urlsplit
 
 from tests.cross_fw.shared.paths import GITHUB_REPO_URL
 from tests.cross_fw.shared.paths import PROJECT_ROOT
+
+
+def download_model(model_url: str, model_dir: Path) -> Path:
+    """Download a model if it is not already in the test archive."""
+    from torch.hub import download_url_to_file
+
+    model_path = model_dir.expanduser() / "archive" / Path(urlsplit(model_url).path).name
+    if not model_path.is_file():
+        model_path.parent.mkdir(parents=True, exist_ok=True)
+        download_url_to_file(model_url, str(model_path), progress=False)
+    return model_path
 
 
 def is_windows() -> bool:
