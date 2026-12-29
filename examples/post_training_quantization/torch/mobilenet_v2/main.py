@@ -17,12 +17,12 @@ from pathlib import Path
 import numpy as np
 import openvino as ov
 import torch
-from fastdownload import FastDownload
 from rich.progress import track
 from sklearn.metrics import accuracy_score
 from torchvision import datasets
 from torchvision import models
 from torchvision import transforms
+from torchvision.datasets.utils import download_and_extract_archive
 
 import nncf
 
@@ -34,8 +34,15 @@ DATASET_CLASSES = 10
 
 
 def download_dataset() -> Path:
-    downloader = FastDownload(base=DATASET_PATH.resolve(), archive="downloaded", data="extracted")
-    return downloader.get(DATASET_URL)
+    dataset_path = DATASET_PATH / "extracted" / "imagenette2-320"
+    if not (dataset_path / "val").is_dir():
+        download_and_extract_archive(
+            DATASET_URL,
+            download_root=DATASET_PATH / "downloaded",
+            extract_root=dataset_path.parent,
+            md5="3df6f0d01a2c9592104656642f5e78a3",
+        )
+    return dataset_path
 
 
 def load_checkpoint(model: torch.nn.Module) -> torch.nn.Module:

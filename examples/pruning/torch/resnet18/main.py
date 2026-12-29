@@ -17,13 +17,13 @@ from pathlib import Path
 
 import openvino as ov
 import torch
-from fastdownload import FastDownload
 from rich.progress import track
 from torch import nn
 from torch.jit import TracerWarning
 from torch.utils.data import DataLoader
 from torchvision import datasets
 from torchvision import transforms
+from torchvision.datasets.utils import download_and_extract_archive
 from torchvision.models import resnet18
 
 import nncf
@@ -44,7 +44,7 @@ ROOT = Path(__file__).parent.resolve()
 CHECKPOINT_URL = (
     "https://storage.openvinotoolkit.org/repositories/nncf/openvino_notebook_ckpts/302_resnet18_fp32_v1.pth"
 )
-DATASET_URL = "http://cs231n.stanford.edu/tiny-imagenet-200.zip"
+DATASET_URL = "https://cs231n.stanford.edu/tiny-imagenet-200.zip"
 DATASET_PATH = Path().home() / ".cache" / "nncf" / "datasets"
 
 
@@ -66,8 +66,15 @@ def get_argument_parser() -> ArgumentParser:
 
 
 def download_dataset() -> Path:
-    downloader = FastDownload(base=DATASET_PATH.resolve(), archive="downloaded", data="extracted")
-    return downloader.get(DATASET_URL)
+    dataset_path = DATASET_PATH / "extracted" / "tiny-imagenet-200"
+    if not (dataset_path / "train").is_dir() or not (dataset_path / "val").is_dir():
+        download_and_extract_archive(
+            DATASET_URL,
+            download_root=DATASET_PATH / "downloaded",
+            extract_root=dataset_path.parent,
+            md5="90528d7ca1a48142e341f4ef8d21d0de",
+        )
+    return dataset_path
 
 
 def load_checkpoint(model: nn.Module) -> tuple[nn.Module, float]:

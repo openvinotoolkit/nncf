@@ -16,11 +16,11 @@ from pathlib import Path
 import numpy as np
 import openvino as ov
 import torch
-from fastdownload import FastDownload
 from rich.progress import track
 from sklearn.metrics import accuracy_score
 from torchvision import datasets
 from torchvision import transforms
+from torchvision.datasets.utils import download_and_extract_archive
 
 import nncf
 
@@ -32,9 +32,28 @@ DATASET_URL = "https://s3.amazonaws.com/fast-ai-imageclas/imagenette2-320.tgz"
 DATASET_CLASSES = 10
 
 
-def download(url: str, path: Path) -> Path:
-    downloader = FastDownload(base=path.resolve(), archive="downloaded", data="extracted")
-    return downloader.get(url)
+def download_dataset() -> Path:
+    dataset_path = DATASET_PATH / "extracted" / "imagenette2-320"
+    if not (dataset_path / "val").is_dir():
+        download_and_extract_archive(
+            DATASET_URL,
+            download_root=DATASET_PATH / "downloaded",
+            extract_root=dataset_path.parent,
+            md5="3df6f0d01a2c9592104656642f5e78a3",
+        )
+    return dataset_path
+
+
+def download_model() -> Path:
+    model_path = MODEL_PATH / "extracted" / "openvino_model" / "mobilenet_v2_fp32.xml"
+    if not model_path.is_file() or not model_path.with_suffix(".bin").is_file():
+        download_and_extract_archive(
+            MODEL_URL,
+            download_root=MODEL_PATH / "downloaded",
+            extract_root=model_path.parent,
+            md5="16c4cc931d2407d8da599ded5eca56d0",
+        )
+    return model_path
 
 
 def validate(model: ov.Model, val_loader: torch.utils.data.DataLoader) -> float:
@@ -80,7 +99,7 @@ def get_model_size(ir_path: Path, m_type: str = "Mb") -> float:
 ###############################################################################
 # Create an OpenVINO model and dataset
 
-dataset_path = download(DATASET_URL, DATASET_PATH)
+dataset_path = download_dataset()
 
 normalize = transforms.Normalize(mean=[0.485, 0.456, 0.406], std=[0.229, 0.224, 0.225])
 val_dataset = datasets.ImageFolder(
@@ -96,8 +115,7 @@ val_dataset = datasets.ImageFolder(
 )
 val_data_loader = torch.utils.data.DataLoader(val_dataset, batch_size=1, shuffle=False)
 
-path_to_model = download(MODEL_URL, MODEL_PATH)
-ov_model = ov.Core().read_model(path_to_model / "mobilenet_v2_fp32.xml")
+ov_model = ov.Core().read_model(download_model())
 
 ###############################################################################
 # Quantize an OpenVINO model

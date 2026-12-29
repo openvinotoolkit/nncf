@@ -17,12 +17,12 @@ import numpy as np
 import onnx
 import openvino as ov
 import torch
-from fastdownload import FastDownload
-from fastdownload import download_url
 from rich.progress import track
 from sklearn.metrics import accuracy_score
+from torch.hub import download_url_to_file
 from torchvision import datasets
 from torchvision import transforms
+from torchvision.datasets.utils import download_and_extract_archive
 
 import nncf
 
@@ -35,13 +35,23 @@ DATASET_CLASSES = 10
 
 
 def download_dataset() -> Path:
-    downloader = FastDownload(base=DATASET_PATH.as_posix(), archive="downloaded", data="extracted")
-    return downloader.get(DATASET_URL)
+    dataset_path = DATASET_PATH / "extracted" / "imagenette2-320"
+    if not (dataset_path / "val").is_dir():
+        download_and_extract_archive(
+            DATASET_URL,
+            download_root=DATASET_PATH / "downloaded",
+            extract_root=dataset_path.parent,
+            md5="3df6f0d01a2c9592104656642f5e78a3",
+        )
+    return dataset_path
 
 
 def download_model() -> Path:
-    MODEL_PATH.mkdir(exist_ok=True, parents=True)
-    return download_url(MODEL_URL, MODEL_PATH.resolve())
+    model_path = MODEL_PATH / Path(MODEL_URL).name
+    if not model_path.is_file():
+        MODEL_PATH.mkdir(exist_ok=True, parents=True)
+        download_url_to_file(MODEL_URL, str(model_path))
+    return model_path
 
 
 def validate(path_to_model: Path, validation_loader: torch.utils.data.DataLoader) -> float:

@@ -21,9 +21,9 @@ from nncf.torch import disable_tracing
 import openvino as ov
 import torch
 import torchvision
-from fastdownload import FastDownload
 from PIL import Image
 from torchmetrics.detection.mean_ap import MeanAveragePrecision
+from torchvision.datasets.utils import download_and_extract_archive
 from torchvision.models.detection.ssd import SSD
 from torchvision.models.detection.anchor_utils import DefaultBoxGenerator
 from torchvision.models.detection.transform import GeneralizedRCNNTransform
@@ -36,8 +36,15 @@ DATASET_PATH = Path().home() / ".cache" / "nncf" / "datasets"
 
 
 def download_dataset() -> Path:
-    downloader = FastDownload(base=DATASET_PATH.resolve(), archive="downloaded", data="extracted")
-    return downloader.get(DATASET_URL)
+    dataset_path = DATASET_PATH / "extracted" / "coco128"
+    if not (dataset_path / "images" / "train2017").is_dir() or not (dataset_path / "labels" / "train2017").is_dir():
+        download_and_extract_archive(
+            DATASET_URL,
+            download_root=DATASET_PATH / "downloaded",
+            extract_root=dataset_path.parent,
+            md5="9122f91a86e530be76c52f47d2b32bbf",
+        )
+    return dataset_path
 
 
 def get_model_size(ir_path: Path, m_type: str = "Mb") -> float:

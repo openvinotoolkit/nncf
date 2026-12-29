@@ -22,9 +22,9 @@ import torch.utils.data
 import torchvision.datasets as datasets
 import torchvision.models as models
 import torchvision.transforms as transforms
-from fastdownload import FastDownload
 from rich.progress import track
 from torch._dynamo.exc import BackendCompilerFailed
+from torchvision.datasets.utils import download_and_extract_archive
 
 import nncf
 from nncf.common.utils.helpers import create_table
@@ -42,13 +42,20 @@ BEST_CKPT_NAME = "resnet18_int8_best.pt"
 CHECKPOINT_URL = (
     "https://storage.openvinotoolkit.org/repositories/nncf/openvino_notebook_ckpts/302_resnet18_fp32_v1.pth"
 )
-DATASET_URL = "http://cs231n.stanford.edu/tiny-imagenet-200.zip"
+DATASET_URL = "https://cs231n.stanford.edu/tiny-imagenet-200.zip"
 DATASET_PATH = Path().home() / ".cache" / "nncf" / "datasets"
 
 
 def download_dataset() -> Path:
-    downloader = FastDownload(base=DATASET_PATH.resolve(), archive="downloaded", data="extracted")
-    return downloader.get(DATASET_URL)
+    dataset_path = DATASET_PATH / "extracted" / "tiny-imagenet-200"
+    if not (dataset_path / "train").is_dir() or not (dataset_path / "val").is_dir():
+        download_and_extract_archive(
+            DATASET_URL,
+            download_root=DATASET_PATH / "downloaded",
+            extract_root=dataset_path.parent,
+            md5="90528d7ca1a48142e341f4ef8d21d0de",
+        )
+    return dataset_path
 
 
 def load_checkpoint(model: torch.nn.Module) -> torch.nn.Module:
