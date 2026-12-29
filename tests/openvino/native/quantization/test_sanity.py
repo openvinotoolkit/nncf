@@ -14,7 +14,6 @@ import numpy as np
 import openvino as ov
 import pytest
 import torch
-from fastdownload import FastDownload
 from sklearn.metrics import accuracy_score
 from torchvision import datasets
 from torchvision import transforms
@@ -22,6 +21,8 @@ from tqdm import tqdm
 
 import nncf
 from nncf.openvino.cpu_info import is_arm_cpu
+from tests.cross_fw.shared.datasets import download_imagenette
+from tests.cross_fw.shared.helpers import download_model
 
 MODELS = [
     (
@@ -41,8 +42,6 @@ MODELS = [
     ),
 ]
 
-DATASET_URL = "https://s3.amazonaws.com/fast-ai-imageclas/imagenette2-320.tgz"
-
 
 @pytest.fixture(name="data_dir")
 def data(request):
@@ -58,16 +57,6 @@ def models(request, tmp_path):
     if option is None:
         return Path(tmp_path)
     return Path(option)
-
-
-def download_dataset(dataset_path: Path) -> Path:
-    downloader = FastDownload(base=dataset_path, archive="downloaded", data="extracted")
-    return downloader.get(DATASET_URL)
-
-
-def download_model(model_url, tmp_path) -> Path:
-    downloader = FastDownload(base=tmp_path)
-    return downloader.download(model_url)
 
 
 def validate(quantized_model_path: Path, data_loader: torch.utils.data.DataLoader) -> float:
@@ -116,7 +105,7 @@ def validate(quantized_model_path: Path, data_loader: torch.utils.data.DataLoade
 @pytest.mark.parametrize("model_url, model_name, int8_ref_top1", MODELS, ids=[model_name[1] for model_name in MODELS])
 def test_compression(tmp_path, model_dir, data_dir, model_url, model_name, int8_ref_top1):
     original_model_path = download_model(model_url, model_dir)
-    dataset_path = download_dataset(data_dir)
+    dataset_path = download_imagenette(data_dir)
 
     normalize = transforms.Normalize(mean=[0.485, 0.456, 0.406], std=[0.229, 0.224, 0.225])
     val_dataset = datasets.ImageFolder(

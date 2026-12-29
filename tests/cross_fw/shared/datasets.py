@@ -9,8 +9,25 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 from copy import deepcopy
+from pathlib import Path
 
 import numpy as np
+
+
+def download_imagenette(dataset_path: Path) -> Path:
+    """Return the cached Imagenette 320px dataset, downloading and extracting it if needed."""
+    from torchvision.datasets.utils import download_and_extract_archive
+
+    dataset_path = dataset_path.expanduser()
+    extracted = dataset_path / "extracted" / "imagenette2-320"
+    if not (extracted / "val").is_dir():
+        download_and_extract_archive(
+            "https://s3.amazonaws.com/fast-ai-imageclas/imagenette2-320.tgz",
+            download_root=dataset_path / "downloaded",
+            extract_root=extracted.parent,
+            md5="3df6f0d01a2c9592104656642f5e78a3",
+        )
+    return extracted
 
 
 class MockDataset:
