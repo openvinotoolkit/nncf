@@ -1,10 +1,10 @@
 tensorboard==2.20.0
-torch==2.13.0
+torch==2.15.0
 torchao==0.18.0
 numpy==2.2.6
 openvino==2026.5.1
 optimum-intel==2.4.1
-optimum==2.3.0
+optimum==2.3.1
 transformers==5.15.1
-datasets==5.0.1
-accelerate==1.15.0
+datasets==5.2.0
+accelerate==1.16.0

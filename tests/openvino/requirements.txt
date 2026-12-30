@@ -17,4 +17,4 @@ efficientnet_pytorch==0.7.1
 datasets
 transformers==5.15.1
 optimum-intel==2.4.1
-optimum==2.3.0
+optimum==2.3.1

@@ -2,7 +2,7 @@ whowhatbench @ git+https://github.com/AlexanderDokuchaev/openvino.genai@a26c9b20
 numpy==2.4.6
 openvino==2026.5.1
 optimum-intel==2.4.1
-optimum==2.3.0
+optimum==2.3.1
 transformers==5.15.1
 onnx==1.23.0
 torch==2.15.0

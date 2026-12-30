@@ -2,7 +2,7 @@ tensorboard==2.20.0
 torch==2.15.0
 openvino==2026.5.1
 optimum-intel==2.4.1
-optimum==2.3.0
+optimum==2.3.1
 transformers==5.15.1
 lm_eval[hf]==0.4.12
 torchao==0.18.0
