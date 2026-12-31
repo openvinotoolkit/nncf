@@ -1,0 +1,110 @@
+name: "[Helper] External PR guard"
+run-name: "[Helper] External PR guard #${{ github.event.pull_request.number }}"
+permissions: read-all
+
+on:
+  pull_request_target:
+    types: [opened, reopened]
+
+concurrency:
+  group: external-pr-guard-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  check-issue:
+    if: >-
+      github.repository == 'openvinotoolkit/nncf' &&
+      github.event.pull_request.state == 'open' &&
+      (github.event.action != 'edited' || github.event.changes.body != null) &&
+      !contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.pull_request.author_association) &&
+      github.event.pull_request.user.type != 'Bot'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: read
+      pull-requests: write
+    steps:
+      - name: Verify the linked issue
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          script: |
+            const repo = context.repo;
+            const pr = context.payload.pull_request;
+            const label = 'ready-for-pr';
+            const repository = `${repo.owner}/${repo.repo}`;
+            core.info(`Checking ${repository}#${pr.number}: event=${context.payload.action}, author association=${pr.author_association}, state=${pr.state}.`);
+
+            const escapeRegex = value => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+            const repoPattern = escapeRegex(repository);
+            const issueUrl = `${escapeRegex(context.serverUrl)}/${repoPattern}/issues/`;
+            const issueDestination = new RegExp(String.raw`^${issueUrl}([1-9]\d*)/?(?:[?#]\S*)?$`, 'i');
+            const body = (pr.body ?? '')
+              .replace(/<!--[\s\S]*?-->/g, '')
+              .replace(/\[[^\[\]]*\]\(\s*<?([^\s)>]*)>?[^)]*\)/g, (_, destination) => {
+                const issue = destination.match(issueDestination);
+                return issue ? ` #${issue[1]} ` : ' ';
+              });
+            const reference = new RegExp(
+              String.raw`(?<![\w./#-])(?:(?:${repoPattern})?#|${issueUrl})([1-9]\d*)\b`,
+              'gi',
+            );
+            const numbers = new Set(Array.from(body.matchAll(reference), match => Number(match[1])));
+            if (numbers.size > 10) {
+              core.setFailed(`Found ${numbers.size} distinct references (limit: 10). Leaving PR #${pr.number} open for manual review.`);
+              return;
+            }
+            core.info(numbers.size ? `Issue references: #${[...numbers].join(', #')}.` : 'No issue references found in the PR description.');
+
+            for (const number of numbers) {
+              core.info(`Looking up ${repository}#${number}.`);
+              try {
+                const { data: issue } = await github.rest.issues.get({ ...repo, issue_number: number });
+                if (issue.pull_request) {
+                  core.info(`#${number} is a pull request, not an issue.`);
+                } else if (issue.state !== 'open') {
+                  core.info(`Issue #${number} is ${issue.state}.`);
+                } else if (!issue.labels.some(item => item.name === label)) {
+                  core.info(`Issue #${number} is open but lacks the '${label}' label.`);
+                } else {
+                  core.info(`Issue #${number} is open and labeled '${label}'. PR #${pr.number} passes the check.`);
+                  return;
+                }
+              } catch (error) {
+                if (error.status !== 404) throw error;
+                core.info(`Issue #${number} was not found in ${repository} (HTTP 404).`);
+              }
+            }
+
+            core.info(`No qualifying issue. Checking that '${label}' exists in ${repository} before closing the PR.`);
+            try {
+              await github.rest.issues.getLabel({ ...repo, name: label });
+            } catch (error) {
+              if (error.status !== 404) throw error;
+              core.setFailed(`Repository label '${label}' not found in ${repository} (HTTP 404). Check or create it at ${context.serverUrl}/${repository}/labels and rerun the check. PR #${pr.number} was not closed.`);
+              return;
+            }
+
+            core.info(`Repository label found. Rechecking the state and description of PR #${pr.number}.`);
+            const pull = { ...repo, pull_number: pr.number };
+            const { data: current } = await github.rest.pulls.get(pull);
+            if (current.state !== 'open' || current.body !== pr.body) {
+              core.info(`Skipping PR #${pr.number}: ${current.state !== 'open' ? 'no longer open' : 'description changed since the event'}.`);
+              return;
+            }
+
+            core.info(`Posting contribution instructions on PR #${pr.number}.`);
+            await github.rest.issues.createComment({
+              ...repo,
+              issue_number: pr.number,
+              body: [
+                'Thanks for contributing! We closed this PR because its description does not reference an open NNCF issue labeled `ready-for-pr`.',
+                'Once a maintainer applies the label, add the issue number (for example, `#123`) or issue URL to the description and reopen this PR.',
+                '[External contribution guidelines](https://github.com/openvinotoolkit/nncf/blob/develop/CONTRIBUTING.md#external-pull-requests)',
+              ].join('\n\n'),
+            });
+
+            // TODO(AlexanderDOkucahev): Enable after some time
+            // core.info(`Comment posted. Closing PR #${pr.number}.`);
+            // TODO(AlexanderDOkucahev): Enable after some time
+            // await github.rest.pulls.update({ ...pull, state: 'closed' });
+            // core.info(`Closed PR #${pr.number}.`);

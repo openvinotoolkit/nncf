@@ -13,9 +13,26 @@ The latter forms are accepted as pull requests from your own forks of the NNCF r
 
 Any contributions must not violate the repository's [LICENSE](./LICENSE) requirements.
 
+## External pull requests
+
+If you are not on the NNCF team, **every pull request (PR) must link to an open NNCF issue labeled `ready-for-pr`**.
+For security vulnerabilities, follow the [Security Policy](./Security.md) instead of opening a public issue.
+
+1. Search [existing issues](https://github.com/openvinotoolkit/nncf/issues) and check for work already in progress.
+  If no issue covers your change, [open one](https://github.com/openvinotoolkit/nncf/issues/new/choose).
+  Include a minimal reproducer for a bug or a concrete use case and expected outcome for a proposal.
+2. Wait for a maintainer to review the issue and apply `ready-for-pr` before starting work.
+  Maintainers apply this label when the scope is clear and they welcome an external contribution.
+  If the issue already has the label, no further approval is needed to start.
+3. Keep the PR within the agreed scope. Include the issue number (for example, `#123`) or the issue URL
+  in the PR description. Prefixes such as `Fixes` and `Refs` are optional.
+
 ## Testing
 
-After your pull request is submitted, the maintainer will launch a scope of CI tests against it.
+In the Tests section of your PR, report only checks you ran beyond the default `pull_request` workflows,
+such as conformance tests, example scripts, or manual checks. Include the commands or steps and the results.
+
+Once a PR is ready for review, a maintainer will launch CI tests.
 The scope will depend on the impact of the commit, but will at least be equal to pre-commit scope checks.
 
 The pre-commit scope may be run locally by executing the `pytest` command (without any additional arguments) in the root repository folder.
