@@ -792,7 +792,9 @@ class NoOutliersAggregatorBase(OfflineAggregatorBase, ABC):
         self._quantile = quantile
 
     def _aggregation_fn(self, stacked_value: Tensor, axis: AggregationAxes, keepdims: bool) -> Tensor:
-        low_values, high_values = fns.quantile(stacked_value, q=[self._quantile, 1 - self._quantile], axis=axis)
+        low_values, high_values = fns.quantile(
+            stacked_value, q=[self._quantile, 1 - self._quantile], axis=axis, keepdims=True
+        )
         outliers_mask = fns.logical_or(stacked_value < low_values, high_values < stacked_value)
         aggregated = self._masked_aggregation_fn(
             stacked_samples=stacked_value,
