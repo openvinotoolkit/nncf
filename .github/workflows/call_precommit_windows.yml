@@ -69,7 +69,7 @@ jobs:
           python-version: ${{ inputs.python_version }}
       - name: Install uv
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-      - uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756 # v1.13.0
+      - uses: step-security/msvc-dev-cmd@22c98154b708dbd743e6f27a933cf6ceba3305c4 # v1.13.1
         if: ${{ matrix.scope == 'pytorch-cpu' }}
       - name: Override constraints
         if: ${{ inputs.override_requirements != '' }}
