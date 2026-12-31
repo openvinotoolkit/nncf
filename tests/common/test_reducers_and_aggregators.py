@@ -488,6 +488,49 @@ class TemplateTestReducersAggregators:
         ret_val = aggregator.aggregate()
         assert fns.allclose(ret_val, self.get_nncf_tensor(refs))
 
+    @staticmethod
+    def _no_outliers_ref(samples: np.ndarray, axis: tuple[int, ...], quantile: float, is_median: bool) -> np.ndarray:
+        low, high = np.quantile(samples, [quantile, 1 - quantile], axis=axis, keepdims=True)
+        filtered = np.where((samples < low) | (high < samples), np.nan, samples)
+        ref_fn = np.nanmedian if is_median else np.nanmean
+        return ref_fn(filtered, axis=axis, keepdims=True)
+
+    @pytest.mark.parametrize("aggregator_cls", [MeanNoOutliersAggregator, MedianNoOutliersAggregator])
+    @pytest.mark.parametrize("aggregation_axes", [(0, 2), (0, 3), (0, 1, 3)])
+    def test_no_outliers_aggregators_non_leading_axes(self, aggregator_cls, aggregation_axes):
+        rng = np.random.default_rng(0)
+        samples = rng.normal(size=(8, 3, 4, 5)).astype(np.float32)
+        samples[0, 0, 0, 0] = 100.0
+        samples[1, 1, 1, 1] = -100.0
+
+        aggregator = aggregator_cls(aggregation_axes=aggregation_axes, quantile=default_test_quantile)
+        for sample in samples:
+            aggregator.register_reduced_input(self.get_nncf_tensor(sample))
+
+        is_median = aggregator_cls is MedianNoOutliersAggregator
+        ref = self._no_outliers_ref(samples, aggregation_axes, default_test_quantile, is_median)[0]
+        assert fns.allclose(aggregator.aggregate(), self.get_nncf_tensor(ref))
+
+    @pytest.mark.parametrize("aggregator_cls", [MeanNoOutliersAggregator, MedianNoOutliersAggregator])
+    @pytest.mark.parametrize("aggregation_axes", [(0, 2), (2,)])
+    def test_no_outliers_aggregators_non_leading_axes_different_sizes(self, aggregator_cls, aggregation_axes):
+        # Samples differ in the size of axis 1, which is reduced in both cases
+        rng = np.random.default_rng(1)
+        samples = [rng.normal(size=(3, size, 5)).astype(np.float32) for size in (4, 6, 5, 7)]
+        samples[0][0, 0, 0] = 100.0
+        samples[1][1, 1, 1] = -100.0
+
+        aggregator = aggregator_cls(aggregation_axes=aggregation_axes, quantile=default_test_quantile)
+        for sample in samples:
+            aggregator.register_reduced_input(self.get_nncf_tensor(sample))
+
+        is_median = aggregator_cls is MedianNoOutliersAggregator
+        if 0 in aggregation_axes:
+            ref = self._no_outliers_ref(np.concatenate(samples, axis=1), (1,), default_test_quantile, is_median)
+        else:
+            ref = np.stack([self._no_outliers_ref(x, (1,), default_test_quantile, is_median) for x in samples])
+        assert fns.allclose(aggregator.aggregate(), self.get_nncf_tensor(ref))
+
     @pytest.fixture(
         name="MAD_percentile_aggregator_cls",
         params=[
