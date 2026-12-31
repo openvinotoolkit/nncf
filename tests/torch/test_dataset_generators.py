@@ -87,3 +87,42 @@ def test_generate_text_data_functional(model_cls):
     for ref_data, gen_data in zip(reference_data, generated_data):
         assert len(gen_data) <= max_seq_len
         assert ref_data == gen_data
+
+
+@pytest.mark.parametrize("seed_texts", [[], [""], ["   "], [1], ["text", None]], ids=str)
+def test_generate_text_data_invalid_seed_texts(seed_texts):
+    model = AutoModelForCausalLM.from_pretrained(BASE_TEST_MODEL_ID)
+    tokenizer = AutoTokenizer.from_pretrained(BASE_TEST_MODEL_ID)
+    with pytest.raises(nncf.ValidationError):
+        generate_text_data(model, tokenizer, seq_len=12, dataset_size=1, seed_texts=seed_texts)
+
+
+def test_generate_text_data_seed_texts(_seed: None):
+    seq_len = 12
+    dataset_size = 5
+    seed_texts = ["The quick brown fox", "Hello world"]
+
+    model = AutoModelForCausalLM.from_pretrained(BASE_TEST_MODEL_ID)
+    tokenizer = AutoTokenizer.from_pretrained(BASE_TEST_MODEL_ID)
+
+    start_inputs = []
+    original_generate = model.generate
+
+    def generate_spy(input_ids, *args, **kwargs):
+        start_inputs.append(input_ids.tolist())
+        return original_generate(input_ids, *args, **kwargs)
+
+    model.generate = generate_spy
+    generated_data = generate_text_data(
+        model, tokenizer, seq_len=seq_len, dataset_size=dataset_size, seed_texts=seed_texts
+    )
+
+    assert len(generated_data) == dataset_size
+    # Every sample is generated in two steps. The first step starts from the seed text.
+    first_step_inputs = start_inputs[::2]
+    assert len(first_step_inputs) >= dataset_size
+    seed_ids = [tokenizer(text, return_tensors="pt")["input_ids"].tolist() for text in seed_texts]
+    for i, first_step_input in enumerate(first_step_inputs):
+        assert first_step_input == seed_ids[i % len(seed_ids)]
+    for data in generated_data:
+        assert len(tokenizer.encode(data)) <= seq_len + seq_len // 2
