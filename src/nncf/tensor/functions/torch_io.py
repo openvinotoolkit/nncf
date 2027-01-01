@@ -18,10 +18,11 @@ from safetensors.torch import save_file as pt_save_file
 from nncf.common.utils.os import fail_if_symlink
 from nncf.tensor import TensorDeviceType
 from nncf.tensor.functions import io as io
-from nncf.tensor.functions.torch_numeric import convert_to_torch_device
 
 
 def load_file(file_path: str, *, device: TensorDeviceType | None = None) -> dict[str, torch.Tensor]:
+    from nncf.tensor.functions.torch_numeric import convert_to_torch_device
+
     pt_device = convert_to_torch_device(device)
     if pt_device is None:
         pt_device = "cpu"

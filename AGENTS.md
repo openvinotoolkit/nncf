@@ -36,7 +36,8 @@ Rules:
   (see [min_max](src/nncf/quantization/algorithms/min_max) as a reference).
 - Do not import backend frameworks (`openvino`, `torch`, `onnx`) at module level in `src/nncf/common` or in
   algorithm common code; backend dispatch uses local imports (see [factory.py](src/nncf/common/factory.py)).
-- Use `nncf.tensor` functions instead of raw numpy/torch calls in backend-agnostic code.
+- Use `nncf.tensor` only for backend-agnostic compression algorithm calculations, such as computing quantization
+  scales. Use native framework operations in model execution paths and functions intended for compilation.
 - A change in common code affects all backends: run tests for every supported backend.
 
 ## Build and Test
