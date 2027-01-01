@@ -99,7 +99,7 @@ timm/crossvit_9_240_backend_CUDA_TORCH:
 timm/crossvit_9_240_backend_FP32:
   metric_value: 0.73982
 timm/crossvit_9_240_backend_ONNX:
-  metric_value: 0.7372
+  metric_value: 0.73848
 timm/crossvit_9_240_backend_OV:
   metric_value: 0.73792
 timm/crossvit_9_240_backend_TORCH:
