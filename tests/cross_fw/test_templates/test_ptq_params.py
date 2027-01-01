@@ -228,6 +228,24 @@ class TemplateTestPTQParams:
             elif range_estimator_params == RangeEstimatorParametersSet.HISTOGRAM:
                 self.check_is_histogram_statistic_collector(tensor_collector)
 
+    @pytest.mark.parametrize("preset", [QuantizationPreset.PERFORMANCE, QuantizationPreset.MIXED])
+    def test_histogram_negative_activations(self, test_params: dict, preset: QuantizationPreset) -> None:
+        points = self._get_stat_points(
+            test_params, RangeEstimatorParametersSet.HISTOGRAM, "test_range_estimator_per_tensor", preset=preset
+        )
+        collector = next(collector for point, collector in points if not point.target_point.is_weight_target_point())
+        self.check_is_histogram_statistic_collector(collector)
+        collector.register_input_for_all_reducers(Tensor(self.get_backend_tensor([-10.0, -5.0, -2.0, -1.0])))
+        statistics = collector.get_statistics()
+
+        lower = statistics.min_values.item()
+        upper = statistics.max_values.item()
+        assert lower < 0
+        if preset == QuantizationPreset.PERFORMANCE:
+            assert upper == pytest.approx(-lower)
+        else:
+            assert lower < upper < 0
+
     @pytest.mark.parametrize("range_estimator_params", RANGE_ESTIMATOR_TEST_PARAMS)
     def test_range_estimator_per_channel(self, test_params, range_estimator_params):
         for stat_point_, tensor_collector in self._get_stat_points(
@@ -247,8 +265,8 @@ class TemplateTestPTQParams:
             elif range_estimator_params == RangeEstimatorParametersSet.MEAN_MINMAX:
                 self.check_is_mean_min_max_statistic_collector(tensor_collector)
 
-    def _get_stat_points(self, test_params, range_estimator_params, test_params_key):
-        min_max_algo = MinMaxQuantization(activations_range_estimator_params=range_estimator_params)
+    def _get_stat_points(self, test_params, range_estimator_params, test_params_key, preset=None):
+        min_max_algo = MinMaxQuantization(preset=preset, activations_range_estimator_params=range_estimator_params)
         min_max_algo._backend_entity = self.get_algo_backend()
         assert min_max_algo._range_estimator_params[QuantizerGroup.ACTIVATIONS] == range_estimator_params
 
