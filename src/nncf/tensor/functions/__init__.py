@@ -75,22 +75,3 @@ from nncf.tensor.functions.numeric import var as var
 from nncf.tensor.functions.numeric import where as where
 from nncf.tensor.functions.numeric import zeros as zeros
 from nncf.tensor.functions.numeric import zeros_like as zeros_like
-
-
-def _initialize_backends() -> None:
-    import contextlib
-
-    import nncf.tensor.functions.numpy_io
-    import nncf.tensor.functions.numpy_linalg
-    import nncf.tensor.functions.numpy_numeric
-
-    with contextlib.suppress(ImportError):
-        import nncf.tensor.functions.torch_io
-        import nncf.tensor.functions.torch_linalg
-        import nncf.tensor.functions.torch_numeric  # noqa F401
-
-    with contextlib.suppress(ImportError):
-        import nncf.tensor.functions.openvino_numeric  # noqa: F401
-
-
-_initialize_backends()

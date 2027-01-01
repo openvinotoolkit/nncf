@@ -10,18 +10,14 @@
 # limitations under the License.
 from copy import deepcopy
 from enum import Enum
+from functools import cache
+from importlib import import_module
+from types import ModuleType
 from typing import Any, Callable, TypeVar, cast
 
 from packaging import version
 
 import nncf
-
-try:
-    import openvino  # type: ignore # noqa: F401
-
-    _OPENVINO_AVAILABLE = True
-except ImportError:
-    _OPENVINO_AVAILABLE = False
 
 TModel = TypeVar("TModel")
 
@@ -153,13 +149,21 @@ def copy_model(model: TModel) -> TModel:
     return deepcopy(model)
 
 
+@cache
+def _get_openvino() -> ModuleType | None:
+    try:
+        return import_module("openvino")
+    except ImportError:
+        return None
+
+
 def is_openvino_available() -> bool:
     """
     Check if OpenVINO is available.
 
     :return: True if openvino package is installed, False otherwise.
     """
-    return _OPENVINO_AVAILABLE
+    return _get_openvino() is not None
 
 
 def is_openvino_at_least(version_str: str) -> bool:
@@ -169,7 +173,8 @@ def is_openvino_at_least(version_str: str) -> bool:
     :param version_str: The version string to compare with the installed OpenVINO version. For example "2025.1".
     :return: True if the installed OpenVINO version is at least the specified one, False otherwise.
     """
-    if not _OPENVINO_AVAILABLE:
+    openvino = _get_openvino()
+    if openvino is None:
         return False
 
     openvino_version = version.parse(openvino.__version__.split("-")[0])

@@ -9,6 +9,9 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+import subprocess
+import sys
+
 import numpy as np
 import openvino as ov
 import openvino.opset13 as opset
@@ -21,6 +24,26 @@ from nncf.tensor.definitions import TensorBackend
 from nncf.tensor.definitions import TensorDeviceType
 from nncf.tensor.functions.numpy_numeric import DTYPE_MAP as DTYPE_MAP_NP
 from nncf.tensor.functions.openvino_numeric import DTYPE_MAP as DTYPE_MAP_OV
+
+
+def test_lazy_tensor_backend_registration() -> None:
+    """Check OpenVINO registration before the dtype maps are imported during test collection."""
+    script = """
+import sys
+
+import numpy as np
+
+from nncf.tensor import Tensor
+from nncf.tensor.definitions import TensorBackend
+
+assert "openvino" not in sys.modules
+import openvino as ov
+
+assert "nncf.tensor.functions.openvino_numeric" not in sys.modules
+assert Tensor(ov.Tensor(np.ones(2))).backend == TensorBackend.ov
+assert "nncf.tensor.functions.numpy_numeric" not in sys.modules
+"""
+    subprocess.run([sys.executable, "-c", script], check=True)
 
 
 class TestOVNNCFTensorOperators:

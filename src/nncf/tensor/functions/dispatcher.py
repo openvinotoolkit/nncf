@@ -9,10 +9,14 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 import inspect
+import sys
 import types
 from collections import deque
 from collections.abc import Sequence as SequenceABC
+from functools import cache
+from functools import lru_cache
 from functools import wraps
+from importlib import import_module
 from inspect import getfullargspec
 from typing import (
     Any,
@@ -49,6 +53,37 @@ class DispatchCallable(Protocol[P, R]):
     registry: MutableMapping[type, Callable[..., Any]]
 
 
+@cache
+def _initialize_backend(backend: TensorBackend, category: str) -> None:
+    """Share registration of an operation category across tensor subclasses."""
+    if backend in (TensorBackend.numpy, TensorBackend.torch) and category in ("numeric", "linalg", "io"):
+        import_module(f"nncf.tensor.functions.{backend.name}_{category}")
+    elif backend == TensorBackend.ov and category == "numeric":
+        import_module("nncf.tensor.functions.openvino_numeric")
+
+
+@lru_cache(maxsize=128)
+def _register_tensor_backend(type_: type, category: str) -> type | None:
+    """Register the matching backend and return its base tensor type."""
+    numpy = sys.modules.get("numpy")
+    for name in ("ndarray", "generic"):
+        numpy_type = getattr(numpy, name, None)
+        if isinstance(numpy_type, type) and issubclass(type_, numpy_type):
+            _initialize_backend(TensorBackend.numpy, category)
+            return numpy_type
+
+    torch_tensor = getattr(sys.modules.get("torch"), "Tensor", None)
+    if isinstance(torch_tensor, type) and issubclass(type_, torch_tensor):
+        _initialize_backend(TensorBackend.torch, category)
+        return torch_tensor
+
+    ov_tensor = getattr(sys.modules.get("openvino"), "Tensor", None)
+    if isinstance(ov_tensor, type) and issubclass(type_, ov_tensor):
+        _initialize_backend(TensorBackend.ov, category)
+        return ov_tensor
+    return None
+
+
 def tensor_dispatcher(func: Callable[P, R]) -> DispatchCallable[P, R]:
     """
     Single-dispatch generic function decorator.
@@ -60,7 +95,10 @@ def tensor_dispatcher(func: Callable[P, R]) -> DispatchCallable[P, R]:
     """
     registry: dict[type, Callable[..., Any]] = {}
     signature = inspect.signature(func)
+    category = func.__module__.rsplit(".", 1)[-1]
     pos_to_unwrap, name_to_unwrap = _find_arguments_to_unwrap(signature.parameters)
+    unwrap_first = 0 in pos_to_unwrap
+    return_annotation = signature.return_annotation
 
     def dispatch(type_: type) -> Callable[..., Any]:
         """
@@ -71,12 +109,16 @@ def tensor_dispatcher(func: Callable[P, R]) -> DispatchCallable[P, R]:
         """
         ret_fn = registry.get(type_)
         if ret_fn is not None:
-            return registry[type_]
+            return ret_fn
         # If input type is subclass of expected type, save it in registry for future use
-        for key in registry:
+        for key, implementation in registry.items():
             if issubclass(type_, key):
-                registry[type_] = registry[key]
-                return registry[key]
+                registry[type_] = implementation
+                return implementation
+        base = _register_tensor_backend(type_, category)
+        if base is not None and base in registry:
+            registry[type_] = registry[base]
+            return registry[base]
         msg = f"Function `{func.__name__}` is not implemented for {type_}"
         raise NotImplementedError(msg)
 
@@ -89,12 +131,16 @@ def tensor_dispatcher(func: Callable[P, R]) -> DispatchCallable[P, R]:
         :param **kwargs: Arbitrary keyword arguments.
         :return: The result of the dispatched function.
         """
+        if unwrap_first and not kwargs and len(args) == 1 and isinstance(args[0], Tensor):
+            data = args[0].data
+            return _wrap_output(dispatch(type(data))(data), return_annotation)
+
         func_type = _get_arg_type(args[0])
         args = tuple(_unwrap_tensors(x) if i in pos_to_unwrap else x for i, x in enumerate(args))
         kwargs = {n: _unwrap_tensors(x) if n in name_to_unwrap else x for n, x in kwargs.items()}
         dispatched_func = dispatch(func_type)
         ret = dispatched_func(*args, **kwargs)
-        return _wrap_output(ret, signature.return_annotation)
+        return _wrap_output(ret, return_annotation)
 
     def register(r_func: F) -> F:
         """

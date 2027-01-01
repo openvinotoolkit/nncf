@@ -19,7 +19,6 @@ from nncf.tensor.definitions import TensorBackend
 from nncf.tensor.definitions import TensorDeviceType
 from nncf.tensor.definitions import TypeInfo
 from nncf.tensor.functions import numeric
-from nncf.tensor.functions.numpy_numeric import DTYPE_MAP_REV as DTYPE_MAP_REV_NUMPY
 
 DTYPE_MAP: dict[TensorDataType, ov.Type] = {
     TensorDataType.int2: ov.Type.u2,
@@ -66,6 +65,8 @@ def from_numpy(a: np.ndarray[Any, np.dtype[Any]]) -> ov.Tensor:
     :param a: Numpy array to convert.
     :return: OpenVINO tensor.
     """
+    from nncf.tensor.functions.numpy_numeric import DTYPE_MAP_REV as DTYPE_MAP_REV_NUMPY
+
     return ov.Tensor(a, a.shape, DTYPE_MAP[DTYPE_MAP_REV_NUMPY[a.dtype]])
 
 
