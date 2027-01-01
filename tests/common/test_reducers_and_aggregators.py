@@ -804,8 +804,9 @@ class TemplateTestReducersAggregators:
             )
         ],
     )
-    def test_histogramm_aggregator(self, ref_hist, ref_min, ref_max, ref_aggr_min, ref_aggr_max):
-        observer = HistogramAggregator(bins=64)
+    @pytest.mark.parametrize("use_abs_max", [False, True])
+    def test_histogramm_aggregator(self, ref_hist, ref_min, ref_max, ref_aggr_min, ref_aggr_max, use_abs_max: bool):
+        observer = HistogramAggregator(bins=64, use_abs_max=use_abs_max)
 
         # Check 3 branches:
         # 1) Initialization of the histogram (iter 0)
@@ -825,7 +826,8 @@ class TemplateTestReducersAggregators:
         aggr = observer.aggregate()
         assert all(isinstance(val, Tensor) for val in aggr.values())
         assert fns.allclose(aggr[MinMaxTensorStatistic.MIN_STAT], ref_aggr_min)
-        assert fns.allclose(aggr[MinMaxTensorStatistic.MAX_STAT], ref_aggr_max)
+        expected_max = 120 if use_abs_max else ref_aggr_max
+        assert fns.allclose(aggr[MinMaxTensorStatistic.MAX_STAT], expected_max)
 
 
 @pytest.mark.parametrize(

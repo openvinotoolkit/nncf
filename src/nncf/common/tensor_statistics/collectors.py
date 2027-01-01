@@ -967,6 +967,7 @@ class HistogramAggregator(AggregatorBase):
         dist_nbits: int = 8,
         num_samples: int | None = None,
         window_size: int | None = None,
+        use_abs_max: bool = False,
     ) -> None:
         """
         :param bins: Number of bins to use for the histogram
@@ -974,8 +975,10 @@ class HistogramAggregator(AggregatorBase):
         :param num_samples: Maximum number of samples to collect. Aggregator
             skips tensor registration if tensor registration was called num_samples times before.
             Aggregator never skips registration if num_samples is None.
+        :param use_abs_max: Whether to use the larger optimized endpoint magnitude as the upper bound.
         """
         super().__init__(num_samples=num_samples, window_size=window_size)
+        self._use_abs_max = use_abs_max
         self.bins = bins
         self.min_val = None
         self.max_val = None
@@ -1267,6 +1270,8 @@ class HistogramAggregator(AggregatorBase):
 
     def _aggregate_impl(self) -> dict[str, Tensor]:
         min_, max_ = self._non_linear_param_search()
+        if self._use_abs_max:
+            max_ = max(abs(min_), abs(max_))
         return {
             MinMaxTensorStatistic.MIN_STAT: fns.tensor(
                 min_, backend=self.histogram.backend, device=self.histogram.device, dtype=TensorDataType.float32
@@ -1276,8 +1281,18 @@ class HistogramAggregator(AggregatorBase):
             ),
         }
 
+    def __eq__(self, other: object) -> bool:
+        return (
+            isinstance(other, HistogramAggregator)
+            and super().__eq__(other)
+            and self._window_size == other._window_size
+            and self.bins == other.bins
+            and self.dst_nbins == other.dst_nbins
+            and self._use_abs_max == other._use_abs_max
+        )
+
     def __hash__(self) -> int:
-        return hash((self.__class__.__name__, self._num_samples, self._window_size, self.bins, self.dst_nbins))
+        return hash((super().__hash__(), self.bins, self.dst_nbins, self._use_abs_max))
 
 
 REDUCERS_MAP = {

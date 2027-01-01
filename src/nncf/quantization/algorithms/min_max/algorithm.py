@@ -510,15 +510,16 @@ class MinMaxQuantization(Algorithm):
             num_samples=num_samples,
         )
 
-    def _get_histogram_statistic_collector(self, num_samples: int) -> TensorCollector:
+    def _get_histogram_statistic_collector(self, num_samples: int | None, use_abs_max: bool) -> TensorCollector:
         """
         Return the histogram statistic collector.
 
         :param num_samples: Maximum number of samples to collect.
-        :return: An histogram TensorCollector for the statistics calculation.
+        :param use_abs_max: Whether to use the larger endpoint magnitude as the upper bound.
+        :return: A histogram TensorCollector for the statistics calculation.
         """
         reducer = self._backend_entity.reducer_map[StatisticsType.RAW]()
-        aggregator = HistogramAggregator(num_samples=num_samples)
+        aggregator = HistogramAggregator(num_samples=num_samples, use_abs_max=use_abs_max)
         collector = TensorCollector(MinMaxTensorStatistic)
         collector.register_statistic_branch(MinMaxTensorStatistic.MIN_MAX_STAT, reducer, aggregator)
         return collector
@@ -544,7 +545,7 @@ class MinMaxQuantization(Algorithm):
         :return: TensorCollector for the statistics calculation.
         """
         if range_estimator_params == RangeEstimatorParametersSet.HISTOGRAM:
-            return self._get_histogram_statistic_collector(num_samples)
+            return self._get_histogram_statistic_collector(num_samples, use_abs_max)
 
         if not self._backend_entity.supports_inplace_statistics:
             inplace = False
@@ -569,6 +570,8 @@ class MinMaxQuantization(Algorithm):
                     quantile = params.quantile_outlier_prob
                 else:
                     quantile = 1 - params.quantile_outlier_prob
+                    if use_abs_max:
+                        statistic_type = StatisticsType.ABS_QUANTILE
                 reducer = self._backend_entity.reducer_map[statistic_type](
                     axes=reduction_axes, inplace=inplace, quantile=[quantile]
                 )

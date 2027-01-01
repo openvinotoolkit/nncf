@@ -323,7 +323,7 @@ class TemplateTestStatisticsAggregator:
                     TargetType.POST_LAYER_OPERATION,
                     QuantizationMode.SYMMETRIC,
                     False,
-                    47.9899999999999,
+                    64.5,
                     -48.15999999999998,
                 )
             ),
@@ -343,11 +343,21 @@ class TemplateTestStatisticsAggregator:
                     TargetType.POST_LAYER_OPERATION,
                     QuantizationMode.SYMMETRIC,
                     True,
-                    np.array((0.96, 0.546, 59.38)),
+                    np.array((5.14, 0.964, 64.5)),
                     np.array((-4.100e00, 4.000e-02, -5.838e01)),
                 )
             ),
             # Weight collectors
+            (
+                MinMaxTestParameters(
+                    TEST_MEAN_QUANTILE,
+                    TargetType.OPERATION_WITH_WEIGHTS,
+                    QuantizationMode.SYMMETRIC,
+                    True,
+                    np.array((10, 1, 128)),
+                    np.array((-10, -1, -128)),
+                )
+            ),
             (
                 MinMaxTestParameters(
                     RangeEstimatorParametersSet.MINMAX,
