@@ -22,6 +22,7 @@ from nncf.parameters import CompressWeightsMode
 from nncf.tensor import Tensor
 from nncf.tensor.definitions import TensorDataType
 
+INT6_MODES = [CompressWeightsMode.INT6_ASYM, CompressWeightsMode.INT6_SYM]
 INT8_MODES = [CompressWeightsMode.INT8_ASYM, CompressWeightsMode.INT8_SYM]
 NON_INT8_MODES = [mode for mode in CompressWeightsMode if mode not in INT8_MODES]
 FIXED_GROUP_SIZE_MODES = {
@@ -93,6 +94,8 @@ class WeightCompressionConfig:
         mode_to_bits_map = {
             CompressWeightsMode.INT8_ASYM: 8,
             CompressWeightsMode.INT8_SYM: 8,
+            CompressWeightsMode.INT6_SYM: 6,
+            CompressWeightsMode.INT6_ASYM: 6,
             CompressWeightsMode.INT4_SYM: 4,
             CompressWeightsMode.INT4_ASYM: 4,
             CompressWeightsMode.NF4: 4,
@@ -113,7 +116,11 @@ class WeightCompressionConfig:
 
     @property
     def is_asym_mode(self) -> bool:
-        return self.mode in [CompressWeightsMode.INT4_ASYM, CompressWeightsMode.INT8_ASYM]
+        return self.mode in [
+            CompressWeightsMode.INT4_ASYM,
+            CompressWeightsMode.INT6_ASYM,
+            CompressWeightsMode.INT8_ASYM,
+        ]
 
     @property
     def is_integer(self) -> bool:
@@ -163,6 +170,8 @@ class WeightCompressionConfig:
             CompressWeightsMode.INT3_SYM: TensorDataType.int3,
             CompressWeightsMode.INT4_SYM: TensorDataType.int4,
             CompressWeightsMode.INT4_ASYM: TensorDataType.uint4,
+            CompressWeightsMode.INT6_SYM: TensorDataType.uint6,
+            CompressWeightsMode.INT6_ASYM: TensorDataType.uint6,
             CompressWeightsMode.INT8_ASYM: TensorDataType.uint8,
             CompressWeightsMode.INT8_SYM: TensorDataType.int8,
             CompressWeightsMode.NF4: TensorDataType.nf4,
@@ -182,6 +191,7 @@ class WeightCompressionConfig:
         return self.mode in [
             CompressWeightsMode.INT2_SYM,
             CompressWeightsMode.INT3_SYM,
+            CompressWeightsMode.INT6_SYM,
         ]
 
     def __hash__(self) -> int:

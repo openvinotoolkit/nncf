@@ -38,6 +38,7 @@ from nncf.quantization.algorithms.post_training.pipeline import create_ptq_pipel
 from nncf.quantization.algorithms.weight_compression.algorithm import check_user_compression_configuration
 from nncf.quantization.algorithms.weight_compression.algorithm import get_weight_compression_configuration
 from nncf.quantization.algorithms.weight_compression.algorithm import validate_scoped_configs
+from nncf.quantization.algorithms.weight_compression.config import INT6_MODES
 from nncf.quantization.algorithms.weight_compression.config import INT8_MODES
 from nncf.quantization.telemetry_extractors import CompressionStartedWithCompressWeightsApi
 from nncf.quantization.telemetry_extractors import CompressionStartedWithQuantizeApi
@@ -439,6 +440,8 @@ def compress_weights(
         INT8_SYM stands for 8-bit integer symmetric quantization of all weights without zero point.
         INT8_ASYM is the same as INT8_SYM mode, but weights are quantized to a primary precision asymmetrically
             with a typical non-fixed zero point.
+        INT6_SYM stands for mixed-precision weight quantization with symmetric 6-bit integers as the primary precision.
+        INT6_ASYM is the same as INT6_SYM, but weights are quantized asymmetrically with a zero point.
         INT4_SYM stands for a mixed-precision weights quantization with 4-bit integer as a primary precision.
             Weights are quantized to a primary precision symmetrically without zero point.
             All embeddings and the last layer are always compressed to a backup precision, which is INT8_ASYM,
@@ -514,6 +517,10 @@ def compress_weights(
     # Validate the scoped configs here since we access the mode in the next line.
     validate_scoped_configs(scoped_configs, advanced_parameters)
     selected_modes = {mode} | {scoped_config.mode for scoped_config in scoped_configs or []}
+
+    if backend != BackendType.OPENVINO and not selected_modes.isdisjoint(INT6_MODES):
+        msg = f"INT6 modes are supported only by the OpenVINO backend, not {backend.value}."
+        raise nncf.ParameterNotSupportedError(msg)
 
     int8_group_sizes = [group_size] if mode in INT8_MODES else []
     int8_group_sizes += [sc.group_size for sc in (scoped_configs or []) if sc.mode in INT8_MODES]

@@ -1,3 +1,13 @@
+tinyllama_int6_sym_data_free_backend_OV:
+  metric_value: 0.89334
+  num_int4: 0
+  num_int6: 154
+  num_int8: 158
+tinyllama_int6_asym_data_free_backend_OV:
+  metric_value: 0.90123
+  num_int4: 0
+  num_int6: 308
+  num_int8: 4
 tinyllama_data_free_backend_OV:
   metric_value: 0.71595
   num_int4: 114

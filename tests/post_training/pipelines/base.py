@@ -572,14 +572,16 @@ class PTQTestPipeline(BaseTestPipeline):
     def get_num_compressed(self) -> None:
         ie = ov.Core()
         model = ie.read_model(model=self.path_compressed_ir)
-        num_fq, _, num_int8 = get_num_fq_int4_int8(model)
+        num_fq, _, _, num_int8 = get_compression_counts(model)
         self.run_info.num_compress_nodes.num_int8 = num_int8
         self.run_info.num_compress_nodes.num_fq_nodes = num_fq
 
 
-def get_num_fq_int4_int8(model: ov.Model) -> tuple[int, int, int]:
+def get_compression_counts(model: ov.Model) -> tuple[int, int, int, int]:
+    """Count FakeQuantize nodes and 4-, 6- and 8-bit outputs, including zero points."""
     num_fq = 0
     num_int8 = 0
+    num_int6 = 0
     num_int4 = 0
     for node in model.get_ops():
         node_type = node.type_info.name
@@ -587,12 +589,15 @@ def get_num_fq_int4_int8(model: ov.Model) -> tuple[int, int, int]:
             num_fq += 1
 
         for i in range(node.get_output_size()):
-            if node.get_output_element_type(i).get_type_name() in ["i8", "u8"]:
+            dtype = node.get_output_element_type(i).get_type_name()
+            if dtype in ["i8", "u8"]:
                 num_int8 += 1
-            if node.get_output_element_type(i).get_type_name() in ["i4", "u4", "nf4"]:
+            elif dtype == "u6":
+                num_int6 += 1
+            elif dtype in ["i4", "u4", "nf4"]:
                 num_int4 += 1
 
-    return num_fq, num_int4, num_int8
+    return num_fq, num_int4, num_int6, num_int8
 
 
 def _are_exceptions_matched(report: ErrorReport, reference_exception: dict[str, str]) -> bool:

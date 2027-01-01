@@ -39,7 +39,7 @@ from tests.post_training.pipelines.base import ErrorReport
 from tests.post_training.pipelines.base import NumCompressNodes
 from tests.post_training.pipelines.base import RunInfo
 from tests.post_training.pipelines.base import StatsFromOutput
-from tests.post_training.pipelines.base import get_num_fq_int4_int8
+from tests.post_training.pipelines.base import get_compression_counts
 from tests.post_training.pipelines.fx_modelling import FXAutoModelForCausalLM
 from tests.post_training.pipelines.fx_modelling import convert_and_export_with_cache
 from tools.memory_monitor.memory_monitor import MemoryType
@@ -84,10 +84,12 @@ class WCTimeStats(StatsFromOutput):
 @dataclass
 class WCNumCompressNodes(NumCompressNodes):
     num_int4: int | None = None
+    num_int6: int | None = None
 
     def get_data(self):
         data = super().get_data()
         data["Num int4"] = self.num_int4
+        data["Num int6"] = self.num_int6
         return data
 
 
@@ -455,33 +457,26 @@ class LMWeightCompression(BaseTestPipeline):
             ie = ov.Core()
             model = ie.read_model(model=self.path_compressed_ir)
 
-        _, num_int4, num_int8 = get_num_fq_int4_int8(model)
+        _, num_int4, num_int6, num_int8 = get_compression_counts(model)
 
         self.run_info.num_compress_nodes.num_int8 = num_int8
+        self.run_info.num_compress_nodes.num_int6 = num_int6
         self.run_info.num_compress_nodes.num_int4 = num_int4
 
     def collect_errors(self) -> list[ErrorReport]:
         errors = super().collect_errors()
-        errors.extend(collect_int4_int8_num_errors(self.run_info, self.reference_data))
+        errors.extend(collect_weight_count_errors(self.run_info, self.reference_data))
         return errors
 
 
-def collect_int4_int8_num_errors(run_info: RunInfo, reference_data: dict) -> list[ErrorReport]:
+def collect_weight_count_errors(run_info: RunInfo, reference_data: dict) -> list[ErrorReport]:
+    """Compare the number of low-precision outputs with the configured reference counts."""
     errors = []
-    num_int4_reference = reference_data.get("num_int4")
-    num_int8_reference = reference_data.get("num_int8")
-    num_int4_value = run_info.num_compress_nodes.num_int4
-    num_int8_value = run_info.num_compress_nodes.num_int8
-
-    if num_int4_reference is not None and num_int4_reference != num_int4_value:
-        status_msg = (
-            f"Regression: The number of int4 ops is different than reference {num_int4_reference} != {num_int4_value}"
-        )
-        errors.append(ErrorReport(ErrorReason.NUM_COMPRESSED, status_msg))
-
-    if num_int8_reference is not None and num_int8_reference != num_int8_value:
-        status_msg = (
-            f"Regression: The number of int8 ops is different than reference {num_int8_reference} != {num_int8_value}"
-        )
-        errors.append(ErrorReport(ErrorReason.NUM_COMPRESSED, status_msg))
+    for precision in ("int4", "int6", "int8"):
+        key = f"num_{precision}"
+        expected = reference_data.get(key)
+        actual = getattr(run_info.num_compress_nodes, key)
+        if expected is not None and expected != actual:
+            status_msg = f"Regression: Expected {expected} {precision} ops, got {actual}."
+            errors.append(ErrorReport(ErrorReason.NUM_COMPRESSED, status_msg))
     return errors

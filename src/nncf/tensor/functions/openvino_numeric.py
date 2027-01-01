@@ -39,6 +39,7 @@ DTYPE_MAP: dict[TensorDataType, ov.Type] = {
     TensorDataType.uint16: ov.Type.u16,
     TensorDataType.uint32: ov.Type.u32,
     TensorDataType.uint8: ov.Type.u8,
+    TensorDataType.uint6: ov.Type.u6,
     TensorDataType.uint4: ov.Type.u4,
     TensorDataType.int4: ov.Type.i4,
 }
@@ -48,6 +49,7 @@ NATIVE_OV_CAST_DTYPES = [
     TensorDataType.int2,
     TensorDataType.int3,
     TensorDataType.int4,
+    TensorDataType.uint6,
     TensorDataType.uint4,
     TensorDataType.nf4,
     TensorDataType.f4e2m1,
@@ -110,7 +112,7 @@ def _(a: ov.Tensor) -> np.ndarray[Any, np.dtype[Any]]:
     a_dtype = DTYPE_MAP_REV[a.get_element_type()]
     if a_dtype in NATIVE_OV_CAST_DTYPES:
         dtype = TensorDataType.float32
-        if a_dtype == TensorDataType.uint4:
+        if a_dtype in (TensorDataType.uint4, TensorDataType.uint6):
             dtype = TensorDataType.uint8
         elif a_dtype == TensorDataType.int4:
             dtype = TensorDataType.int8
@@ -125,7 +127,7 @@ def _(a: ov.Tensor) -> TypeInfo:
 
 def _astype_ov(a: ov.Tensor, dtype: TensorDataType) -> ov.Tensor:
     """
-    Cast to a different data type using an OpenVINO model.
+    Cast using OpenVINO.
 
     :param a: Tensor to cast.
     :param dtype: Data type to cast to.

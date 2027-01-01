@@ -864,6 +864,7 @@ OPENVINO_DTYPES = [
     TensorDataType.int3,
     TensorDataType.int4,
     TensorDataType.uint4,
+    TensorDataType.uint6,
     TensorDataType.nf4,
     TensorDataType.f4e2m1,
     TensorDataType.f8e8m0,
