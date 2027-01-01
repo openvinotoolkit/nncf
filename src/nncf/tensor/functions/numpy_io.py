@@ -19,13 +19,14 @@ from safetensors.numpy import save_file as np_save_file
 from nncf.common.utils.os import fail_if_symlink
 from nncf.tensor.definitions import TensorDeviceType
 from nncf.tensor.functions import io as io
-from nncf.tensor.functions.numpy_numeric import validate_device
 
 T_NUMPY_ARRAY = np.ndarray[Any, np.dtype[Any]]
 T_NUMPY = T_NUMPY_ARRAY | np.generic  # type: ignore[type-arg]
 
 
 def load_file(file_path: str, *, device: TensorDeviceType | None = None) -> dict[str, T_NUMPY_ARRAY]:
+    from nncf.tensor.functions.numpy_numeric import validate_device
+
     validate_device(device)
     return np_load_file(file_path)
 
