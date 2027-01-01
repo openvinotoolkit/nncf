@@ -18,12 +18,16 @@ import os
 os.environ["TORCHINDUCTOR_FREEZING"] = "1"
 
 import copy
+from collections.abc import Callable
+from functools import partial
+from typing import Any
 
 import numpy as np
 import openvino as ov
 import torch
 from datasets import Split
 from datasets import load_dataset_builder
+from PIL import Image
 from sklearn.metrics import accuracy_score
 from torchvision import transforms
 
@@ -34,6 +38,16 @@ from tests.post_training.pipelines.base import FX_BACKENDS
 from tests.post_training.pipelines.base import PT_BACKENDS
 from tests.post_training.pipelines.base import BackendType
 from tests.post_training.pipelines.base import PTQTestPipeline
+
+
+def _transform_imagenet_batch(
+    examples: dict[str, Any], model_transform: Callable[[Image.Image], torch.Tensor]
+) -> dict[str, Any]:
+    grayscale = transforms.Grayscale(num_output_channels=3)
+    examples["image"] = [
+        model_transform(grayscale(image) if len(image.getbands()) < 3 else image) for image in examples["image"]
+    ]
+    return examples
 
 
 def hf_imagenet_1k_val(model_transform):
@@ -50,23 +64,7 @@ def hf_imagenet_1k_val(model_transform):
     builder_instance.download_and_prepare()
     dataset = builder_instance.as_dataset(split=Split.VALIDATION)
 
-    def transform_fn(examples):
-        def f(image):
-            """If input image grayscale, convert it to RGB"""
-            if len(image.getbands()) < 3:
-                return transforms.Grayscale(num_output_channels=3)(image)
-            return image
-
-        transform = transforms.Compose(
-            [
-                transforms.Lambda(f),
-                model_transform,
-            ]
-        )
-        examples["image"] = [transform(img) for img in examples["image"]]
-        return examples
-
-    dataset.set_transform(transform_fn)
+    dataset.set_transform(partial(_transform_imagenet_batch, model_transform=model_transform))
     return dataset
 
 
