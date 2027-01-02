@@ -1163,7 +1163,8 @@ class AWQActMatmulModel(OVReferenceModel):
             if with_multiply:
                 weights_data = np.arange(0, NUM_WEIGHT_VALUES).reshape(WEIGHT_SHAPE) - 32
                 weights = AWQMatmulModel.get_weights(weights_data, is_int8, name=f"weights_2_{i}")
-                mm2 = opset.matmul(out_node, weights, transpose_a=False, transpose_b=True, name=f"MatMul_2_{i}")
+                # Reads the model input, so each Multiply feeds only the next MatMul_1 and AWQ can be applied
+                mm2 = opset.matmul(input_node, weights, transpose_a=False, transpose_b=True, name=f"MatMul_2_{i}")
 
                 alpha = np.array([1.5], dtype=np.float32)
                 alpha = opset.constant(alpha, dtype=np.float32)
