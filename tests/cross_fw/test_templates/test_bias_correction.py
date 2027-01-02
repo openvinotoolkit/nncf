@@ -20,7 +20,10 @@ from nncf.quantization.advanced_parameters import AdvancedQuantizationParameters
 from nncf.quantization.advanced_parameters import OverflowFix
 from nncf.quantization.algorithms.bias_correction.algorithm import BiasCorrection
 from nncf.quantization.algorithms.bias_correction.backend import BiasCorrectionAlgoBackend
+from nncf.quantization.algorithms.pipeline import collect_statistics
 from nncf.quantization.algorithms.post_training.algorithm import PostTrainingQuantization
+from nncf.quantization.algorithms.post_training.pipeline import create_ptq_pipeline
+from nncf.tensor import functions as fns
 from tests.cross_fw.test_templates.helpers import AddWithInput
 from tests.cross_fw.test_templates.helpers import ConcatWithInput
 from tests.cross_fw.test_templates.helpers import ConvTestModel
@@ -173,6 +176,40 @@ class TemplateTestBCAlgorithm:
 
         mapped_ref_biases = self.map_references(ref_biases, model_cls)
         self.check_bias(quantized_model, mapped_ref_biases)
+
+    def test_apply_twice_with_same_statistics(self, tmpdir):
+        model_cls = MultipleConvTestModel
+        model = self.backend_specific_model(model_cls(), tmpdir)
+        dataset = Dataset(self.get_dataset(model_cls.INPUT_SIZE), self.get_transform_fn())
+        graph = build_graph(model)
+
+        pipeline = create_ptq_pipeline(
+            subset_size=1,
+            fast_bias_correction=False,
+            advanced_parameters=AdvancedQuantizationParameters(overflow_fix=OverflowFix.DISABLE),
+        )
+        statistics = collect_statistics(pipeline.get_statistic_points_for_step(0, model, graph), model, graph, dataset)
+
+        # The hyperparameter tuner runs a step to score it and then runs the best one again
+        bias_correction = pipeline.pipeline_steps[0][-1]
+        biases = []
+        for _ in range(2):
+            quantized_model = pipeline.run_step(0, statistics, model, graph)
+            quantized_graph = build_graph(quantized_model)
+            biases.append(
+                {
+                    node.node_name: bias_correction._backend_entity.get_bias_value(
+                        node, quantized_model, quantized_graph
+                    )
+                    for node in quantized_graph.get_all_nodes()
+                    if bias_correction._is_node_correctable(node, quantized_graph)
+                }
+            )
+
+        first_biases, second_biases = biases
+        assert first_biases and first_biases.keys() == second_biases.keys()
+        for name, bias in first_biases.items():
+            assert fns.allclose(bias, second_biases[name], atol=1e-2)
 
     def test__get_subgraph_data_for_node(self, quantized_test_model, layer_name, ref_data):
         nncf_graph = build_graph(quantized_test_model)

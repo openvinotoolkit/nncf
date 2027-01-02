@@ -14,8 +14,12 @@ from dataclasses import dataclass
 from dataclasses import field
 from typing import Any
 
+import numpy as np
 import pytest
 
+from nncf.quantization.algorithms.accuracy_control.evaluator import MetricResults
+from nncf.quantization.algorithms.accuracy_control.rank_functions import normalized_mse
+from nncf.quantization.algorithms.hyperparameter_tuner.algorithm import HyperparameterTuner
 from nncf.quantization.algorithms.hyperparameter_tuner.algorithm import apply_combination
 from nncf.quantization.algorithms.hyperparameter_tuner.algorithm import create_combinations
 from nncf.quantization.algorithms.hyperparameter_tuner.algorithm import find_best_combination
@@ -483,3 +487,20 @@ def test_smooth_quant_param_grid():
     for i, matmul_alpha in enumerate(matmul_expected_alpha_values):
         smooth_quant_alphas[i].matmul == matmul_alpha
         smooth_quant_alphas[i].convolution == -1
+
+
+def test_score_is_higher_for_model_with_lower_error(mocker):
+    # `find_best_combination()` maximizes the score, so when the outputs of the models are compared
+    # the model that is closer to the initial one should receive the higher score.
+    ref_output = np.ones(4, dtype=np.float32)
+    initial_metric_results = MetricResults(None, [[ref_output]], 0.0, 0.0)
+    tuner = HyperparameterTuner(None, {}, [], None, None, 1, initial_metric_results, initial_metric_results)
+    tuner._error_fn = normalized_mse
+    mocker.patch.object(
+        tuner._evaluator, "collect_values_for_each_item", side_effect=lambda model, *_: [[ref_output + model]]
+    )
+
+    accurate_model_score = tuner._validate_model(0.1, None, [0])
+    inaccurate_model_score = tuner._validate_model(0.5, None, [0])
+
+    assert accurate_model_score > inaccurate_model_score

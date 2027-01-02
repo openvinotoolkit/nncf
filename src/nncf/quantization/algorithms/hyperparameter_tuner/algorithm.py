@@ -407,7 +407,7 @@ class HyperparameterTuner:
         :param dataset: Dataset used to select data items for validation.
         :param subset_indices: Zero-based indices of data items that should be selected
             from the dataset and used to validate model.
-        :return: Calculated metric.
+        :return: Calculated metric, the higher the better.
         """
         if self._is_metric_mode:
             metric_value, _ = self._evaluator.validate(model, dataset, subset_indices)
@@ -415,6 +415,7 @@ class HyperparameterTuner:
             approximate_outputs = self._evaluator.collect_values_for_each_item(model, dataset, subset_indices)
             reference_outputs = [self._initial_metric_results.values_for_each_item[i] for i in subset_indices]
             errors = [self._error_fn(a, b) for a, b in zip(reference_outputs, approximate_outputs)]
-            metric_value = sum(errors) / len(errors)
+            # The best combination has the highest score, so the error is negated
+            metric_value = -sum(errors) / len(errors)
 
         return metric_value
