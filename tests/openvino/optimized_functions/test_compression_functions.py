@@ -10,6 +10,7 @@
 # limitations under the License.
 import re
 from collections import defaultdict
+from collections.abc import Iterator
 from contextlib import contextmanager
 from enum import Enum
 from unittest.mock import patch
@@ -42,6 +43,7 @@ from nncf.tensor.definitions import TensorBackend
 from nncf.tensor.functions.numpy_numeric import DTYPE_MAP as DTYPE_MAP_NP
 from nncf.tensor.functions.numpy_numeric import DTYPE_MAP_REV as DTYPE_MAP_REV_NP
 from nncf.tensor.functions.openvino_numeric import DTYPE_MAP as DTYPE_MAP_OV
+from tests.cross_fw.shared.openvino_version import get_openvino_major_minor_version
 
 
 class ComputationBackend(Enum):
@@ -133,6 +135,21 @@ def openvino_available(available: bool):
         yield
 
 
+@pytest.fixture
+def fp8_rounding_as_in_openvino() -> Iterator[None]:
+    """
+    OpenVINO < 2027.0 rounds twice in f32 -> f16 -> f8 conversion. Mimics it in the NumPy implementation.
+    PR: https://github.com/openvinotoolkit/openvino/pull/39400
+    """
+    if get_openvino_major_minor_version() >= (2027, 0):
+        yield
+        return
+    # TODO(AlexanderDokuchaev): Remove it after migration to 2027.0
+    patch_path = "nncf.quantization.algorithms.weight_compression.fp8_conversion._round_to_odd_for_f8"
+    with patch(patch_path, side_effect=lambda x: x):
+        yield
+
+
 @pytest.mark.parametrize(
     "weight_shape,is_disabled",
     [
@@ -177,6 +194,7 @@ def test_optimized_compression_is_disabled(weight_shape, is_disabled, quantizati
 )
 @pytest.mark.parametrize("dtype", SUPPORTED_WEIGHT_DTYPES)
 @pytest.mark.parametrize("precompute_s_zp", [False, True], ids=["no-precompute", "precompute"])
+@pytest.mark.usefixtures("fp8_rounding_as_in_openvino")
 def test_quantization_alignment(weight_shape, config, quantization_task, tensor_backend, dtype, precompute_s_zp):
     d1, d2 = weight_shape
     group_size = config.group_size
