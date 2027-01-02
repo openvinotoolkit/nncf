@@ -197,15 +197,22 @@ class AWQ(Algorithm):
             if is_data_free:
                 scale = self._data_free_step(weight, axis=weight_scale_reduction_axes)
             else:
-                prev_weight, prev_statistics = None, None
+                prev_weight, prev_statistics, prev_reduction_axis = None, None, None
                 if is_mergeable:
                     # for MatMul->Multiply->MatMul pattern we need to use statistics from the first MatMul
                     prev_weight_data = self._backend_entity.get_weight_names_and_port_ids(merge_node, graph)
                     _, prev_weight_port_id = prev_weight_data[0]
                     prev_weight = self._backend_entity.get_weight(merge_node, prev_weight_port_id, model, graph)
+                    prev_reduction_axes = self._backend_entity.get_reduction_axes(
+                        merge_node, prev_weight_port_id, graph
+                    )
+                    if prev_reduction_axes:
+                        prev_reduction_axis = prev_reduction_axes[0]
 
                     prev_statistics = statistics[merge_node.node_name]
-                scale = self._data_aware_step(wp, weight, statistics[k], act_ch_axis, prev_weight, prev_statistics)
+                scale = self._data_aware_step(
+                    wp, weight, statistics[k], act_ch_axis, prev_weight, prev_statistics, prev_reduction_axis
+                )
 
             if is_weight_3d_act_2d:
                 # The scale has a single element per input channel and is broadcast over the weight batch axis.
@@ -220,17 +227,25 @@ class AWQ(Algorithm):
             self._backend_entity.set_weight(wp.node_with_weight, weight_port_id, model, graph, scaled_weight)
 
             if is_mergeable:  # for MatMul->Multiply->MatMul pattern the scale is merged to the first MatMul
-                if is_weight_3d_act_2d:
-                    # The shared scale is applied to the output channels of the whole previous weight batch.
-                    a_scale_shape = [1] * weight_ndim
-                    a_scale_shape[wp.reduction_axes[0] - 1] = a_scale.shape[-1]
-                    a_scale = fns.reshape(a_scale, tuple(a_scale_shape))
-                else:
-                    a_scale = fns.unsqueeze(a_scale, wp.reduction_axes[0])
                 for _, port_id in self._backend_entity.get_weight_names_and_port_ids(merge_node, graph):
                     merge_weight = self._backend_entity.get_weight(merge_node, port_id, model, graph)
-                    merge_weight = (merge_weight * a_scale).astype(weight_dtype)
+                    merge_weight_dtype = merge_weight.dtype
+                    merge_reduction_axes = self._backend_entity.get_reduction_axes(merge_node, port_id, graph)
+                    merge_reduction_axis = merge_reduction_axes[0] if merge_reduction_axes else wp.reduction_axes[0]
+                    if is_weight_3d_act_2d:
+                        # The shared scale is applied to the output channels of the whole previous weight batch.
+                        merge_ndim = len(merge_weight.shape)
+                        merge_output_axis = (merge_ndim * 2) - 3 - merge_reduction_axis
+                        a_scale_shape = [1] * merge_ndim
+                        a_scale_shape[merge_output_axis] = a_scale.shape[-1]
+                        merge_a_scale = fns.reshape(a_scale, tuple(a_scale_shape))
+                    else:
+                        merge_a_scale = fns.unsqueeze(a_scale, merge_reduction_axis)
+                    merge_weight = (merge_weight.astype(TensorDataType.float32) * merge_a_scale).astype(
+                        merge_weight_dtype
+                    )
                     self._backend_entity.set_weight(merge_node, port_id, model, graph, merge_weight)
+                a_scale = merge_a_scale
             else:  # for Act->Multiply->MatMul and Act->MatMul patterns scale inserted after Act as extra node
                 act_ndim = len(act_shape)
                 scale_shape = a_scale.shape
@@ -259,7 +274,9 @@ class AWQ(Algorithm):
 
         return transformed_model
 
-    def _data_aware_step(self, wp, weight, statistics, act_ch_axis, prev_weight=None, prev_statistics=None):
+    def _data_aware_step(
+        self, wp, weight, statistics, act_ch_axis, prev_weight=None, prev_statistics=None, prev_reduction_axis=None
+    ):
         alpha_step = (self._alpha_max - self._alpha_min) / self._steps
         config = wp.compression_config
         s, X = process_stats(statistics, self._subset_size, act_ch_axis)
@@ -268,6 +285,8 @@ class AWQ(Algorithm):
 
         assert isinstance(wp.reduction_axes, tuple) and len(wp.reduction_axes) == 1
         reduction_axis = wp.reduction_axes[0]
+        if prev_reduction_axis is None:
+            prev_reduction_axis = reduction_axis
 
         if weight.ndim == 3 and X.ndim == 2:
             # In the case where weights are in 3D and activation in 2D, we must fold the batch axis
@@ -280,6 +299,7 @@ class AWQ(Algorithm):
             if prev_weight is not None and prev_weight.ndim == 3:
                 # One scale is shared, so the overflow check below uses the largest magnitudes of the batch.
                 prev_weight = fns.max(fns.abs(prev_weight), axis=0)
+                prev_reduction_axis -= 1
             reduction_axis = 1
 
         is_2d_weight = weight.ndim == 2
@@ -288,14 +308,16 @@ class AWQ(Algorithm):
             s = fns.unsqueeze(s, 0)
             X = fns.unsqueeze(X, 0)
             weight = fns.unsqueeze(weight, 0)
-            prev_weight = fns.unsqueeze(prev_weight, 0) if prev_weight is not None else None
+            if prev_weight is not None:
+                prev_weight = fns.unsqueeze(prev_weight, 0)
+                prev_reduction_axis += 1
             reduction_axis += 1
 
         prev_s, prev_w = None, None
         if prev_statistics is not None and prev_weight is not None:
             prev_s, _ = process_stats(prev_statistics, self._subset_size, act_ch_axis)
             prev_s = prev_s.astype(TensorDataType.float32).max().item()
-            prev_w = fns.mean(fns.abs(prev_weight), axis=reduction_axis)
+            prev_w = fns.mean(fns.abs(prev_weight.astype(TensorDataType.float32)), axis=prev_reduction_axis)
 
         top_k = max(int(s.shape[-1] * self._percent_to_apply), 1)
         topk_idxs = fns.argsort(-s)[:, :top_k]
@@ -349,11 +371,11 @@ class AWQ(Algorithm):
                         FP16_OVERFLOW_MARGIN * FP16_MAX_VALUE
                     )  # take the threshold from the fp16 type with some margin
                     # per channel magnitudes for the previous MatMul
-                    # mean(abs(prev_weight)) * max(abs((prev_activation))) * prev_weight.shape[reduction_axis]
+                    # mean(abs(prev_weight)) * max(abs((prev_activation))) * prev_weight.shape[prev_reduction_axis]
                     magnitudes = (
                         (prev_w[batch_idx, offset : offset + group_size] / cur_scale)
                         * prev_s
-                        * prev_weight.shape[reduction_axis]
+                        * prev_weight.shape[prev_reduction_axis]
                     )
                     if magnitudes.max() >= threshold:
                         cur_scale = AWQ._clamp_scale(
@@ -362,7 +384,7 @@ class AWQ(Algorithm):
                             cur_scale,
                             prev_w[batch_idx, offset : offset + group_size]
                             * prev_s
-                            * prev_weight.shape[reduction_axis]
+                            * prev_weight.shape[prev_reduction_axis]
                             / threshold,
                         )
 
