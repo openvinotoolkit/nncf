@@ -376,7 +376,7 @@ def get_integer_quantization_error(
         layer_err = fns.mean(diff, axis=reduction_axes)
         val = fns.max(layer_err)
     else:
-        val = fns.linalg.norm(decompressed_weight - weight, ord="fro")
+        val = fns.linalg.norm(decompressed_weight - weight)
     return val.item()
 
 
